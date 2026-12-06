@@ -117,6 +117,11 @@ legend{font-weight:700;padding:0 6px;font-size:15px}
 .row.rg{grid-template-columns:minmax(0,1fr) 158px}
 .dg{display:flex;gap:4px}
 .dg .dft{flex:1;min-width:0}
+.row.key{background:color-mix(in srgb,var(--slab) 38%,var(--bg));border:1px solid color-mix(in srgb,var(--slab) 80%,var(--line));border-radius:8px;padding:6px 8px;margin:8px -8px}
+.row.key .keynote{grid-column:1/-1;font-size:13px;line-height:1.45;color:var(--ink)}
+.star{font-size:24px;line-height:1;color:var(--s2);margin-right:4px;vertical-align:-3px}
+.stack{display:grid;gap:16px}
+.card.mainfig{border:2px solid var(--ink)}
 .setdef{min-height:32px;height:32px;padding:2px 7px;font-size:12.5px}
 .dft.mine{color:var(--s1);border-color:var(--s1)}
 .row.rg .rgw{grid-column:1/-1;display:flex;gap:10px;align-items:center}
@@ -172,12 +177,15 @@ details.ref summary{cursor:pointer;font-size:17px}
 </div>
 </section>
 
-<section class="step" id="st2"><header><span class="n">2</span><h2>광섬유</h2><span class="mute">코어, NA, 피치, 간격, 정렬, 길이, 감쇠, 펄스 속도</span></header>
+<section class="step" id="st2"><header><span class="n">2</span><h2>광섬유</h2><span class="mute">코어, NA, 피치, 간격, 정렬, 길이, 감쇠, 펄스 속도 · 왼쪽 위: 도달 파형</span></header>
 <div class="top">
-<div class="card"><h3>LED + 광섬유 (옆에서 본 모습)</h3>
+<div class="stack"><div class="card mainfig"><h3>비트 하나('1')가 광섬유를 지나면 <span class="mute" style="font-weight:400">· 도달 파형</span></h3>
+<div class="lg"><span><i style="background:var(--s1)"></i>LED 광출력</span><span><i style="background:var(--s2)"></i>FWHM(색분산)만</span><span><i style="background:var(--ink)"></i>색분산 + 모드분산</span></div>
+<div class="fig s" id="f2p"><svg id="g2p" role="img" aria-label="단일 비트 펄스의 퍼짐"></svg><div class="tip" id="t2p"></div></div>
+<div class="jt" id="pNote"></div></div><div class="card"><h3>LED + 광섬유 (옆에서 본 모습)</h3>
 <div class="lg"><span><i class="lc"></i>LED 빛</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
 <div class="fig" id="f2"><svg id="g2" role="img" aria-label="LED와 광섬유 모식도"></svg></div>
-<div class="mute" id="n2"></div></div>
+<div class="mute" id="n2"></div></div></div>
 <fieldset id="fs2"><legend>광섬유 입력</legend></fieldset>
 </div>
 </section>
@@ -236,11 +244,7 @@ details.ref summary{cursor:pointer;font-size:17px}
 <div class="kpi"><span class="tl" data-tip="색분산 퍼짐 RMS ÷ 비트 길이 (비트 길이 = 1/(2f))">비트 길이 대비</span><b id="kCb">–</b></div>
 <div class="kpi"><span class="tl" data-tip="FWHM과 무관하게, 빛이 지나는 경로 각도 차이로 생기는 퍼짐(계단형은 큼, 경사형은 작음). 비교용">참고: 모드분산 RMS</span><b id="kCm">–</b></div>
 </div>
-<div class="two">
-<div class="card"><h3>비트 하나('1')가 광섬유를 지나면</h3>
-<div class="lg"><span><i style="background:var(--s1)"></i>LED 광출력</span><span><i style="background:var(--s2)"></i>FWHM(색분산)만</span><span><i style="background:var(--ink)"></i>색분산 + 모드분산</span></div>
-<div class="fig s" id="f2p"><svg id="g2p" role="img" aria-label="단일 비트 펄스의 퍼짐"></svg><div class="tip" id="t2p"></div></div>
-<div class="jt" id="pNote"></div></div>
+<div style="margin-top:16px">
 <div class="card"><h3>FWHM에 따른 퍼짐 (이 광섬유 길이)</h3>
 <div class="lg"><span><i style="background:var(--s2)"></i>색분산 RMS</span><span><i style="background:var(--ink)"></i>색분산 + 모드분산 RMS</span><span><i style="border-top:2px dashed var(--mute);height:0;border-radius:0"></i>비트 길이의 25% (참고선)</span></div>
 <div class="fig s" id="f2s"><svg id="g2s" role="img" aria-label="FWHM에 따른 퍼짐"></svg><div class="tip" id="t2s"></div></div></div>
@@ -316,7 +320,7 @@ const FIELDS=[
 ['fs4','bwr','잡음 대역폭 / 비트율','',0.3,2,0.05,0.75,'수신기 잡음 대역폭을 비트율로 나눈 값입니다. NRZ 수신기는 보통 0.5~0.75배입니다.','흔히 쓰는 설계값 0.75 (예시).']
 ];
 const IDS=FIELDS.map(f=>f[1]),ORIG=Object.fromEntries(FIELDS.map(f=>[f[1],f[7]])),FD=Object.fromEntries(FIELDS.map(f=>[f[1],f]));
-const EDIT=new Set(['nph','ledD','mis','gap','L','tr','tf','pdA','pdZ','pdMis','pled','inoise','bwr']);
+const EDIT=new Set(['nph','ledD','ledP','lc','fw','vang','mis','gap','L','tr','tf','pdA','pdZ','pdMis','pled','inoise','bwr']);
 let UDEF={};try{UDEF=JSON.parse(localStorage.getItem('fibdefs')||'{}')||{}}catch(e){UDEF={}}
 for(const k in UDEF)if(!EDIT.has(k))delete UDEF[k];
 const BASE=Object.assign({},ORIG,UDEF);
@@ -329,13 +333,14 @@ function chipInfo(id){const [fs,,lab,unit,,,,def,,ref,ex]=FD[id],v=BASE[id],sel=
  const mine=id in UDEF&&String(UDEF[id])!==String(def);
  return{txt:(mine?'내 ':'')+txt,t:mine?`내가 정한 기본값 ${vl}`:`예시 기본값 ${vl}`,tip:(mine?`직접 저장한 기본값입니다. 원래 예시값: ${def}${unit?' '+unit:''}. `:ref+' ')+`옆의 "저장"을 누르면 지금 입력한 값이 이 항목의 기본값이 됩니다(이 브라우저에 저장).`}}
 function refreshChip(id){const b=document.querySelector(`.dft[data-for="${id}"]`);if(!b)return;const c=chipInfo(id);b.textContent=c.txt;b.dataset.t=c.t;b.dataset.tip=c.tip;b.classList.toggle('mine',c.t.startsWith('내가'))}
+const KEY={na:'크로스토크와 전달 광량(y/x)을 가장 크게 좌우합니다. 결합 효율 ≈ NA²(램버시안), 옆 광섬유·옆 PD로 빛이 닿는 각도 범위도 NA가 정합니다.',fw:'색 편차에 의한 도달 시간 차(색분산 퍼짐)를 직접 결정합니다. 퍼짐 ∝ FWHM × 광섬유 길이.'};
 function build(){for(const f of FIELDS){const [fs,id,lab,unit,mn,mx,st,def,tip,ref,ex]=f,box=$(fs);
  if(typeof ex==='string'&&ex.startsWith('sub:'))box.insertAdjacentHTML('beforeend',`<div class="sub">${esc(ex.slice(4))}</div>`);
- const L=`<label for="${id}"><span class="tl" data-tip="${esc(tip)}" data-t="${esc(lab)}">${esc(lab)}</span>${unit?` <span class="unit">${esc(unit)}</span>`:''}</label>`;
+ const L=`<label for="${id}">${KEY[id]?'<span class="star" aria-hidden="true">★</span>':''}<span class="tl" data-tip="${esc(tip)}" data-t="${esc(lab)}">${esc(lab)}</span>${unit?` <span class="unit">${esc(unit)}</span>`:''}</label>`;
  const ci=chipInfo(id),D=`<span class="dg"><button type="button" class="dft${ci.t.startsWith('내가')?' mine':''}" data-for="${id}" data-tip="${esc(ci.tip)}" data-t="${esc(ci.t)}">${esc(ci.txt)}</button>${EDIT.has(id)?`<button type="button" class="setdef" data-for="${id}" data-tip="지금 입력한 값을 '${esc(lab)}'의 기본값으로 저장합니다. '모두 기본값으로'와 프리셋도 이 값을 씁니다." data-t="기본값으로 저장">저장</button>`:''}</span>`;
  if(ex==='range')box.insertAdjacentHTML('beforeend',`<div class="row rg">${L}${D}<div class="rgw"><input id="${id}" type="range" min="${mn}" max="${mx}" step="${st}"><output id="${id}V" class="unit" style="white-space:nowrap"></output></div></div>`);
  else if(Array.isArray(ex))box.insertAdjacentHTML('beforeend',`<div class="row">${L}<select id="${id}">${ex.map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select>${D}</div>`);
- else box.insertAdjacentHTML('beforeend',`<div class="row">${L}<input id="${id}" type="number" min="${mn}" max="${mx}" step="${st}">${D}</div>`);
+ else box.insertAdjacentHTML('beforeend',`<div class="row${KEY[id]?' key':''}">${L}<input id="${id}" type="number" min="${mn}" max="${mx}" step="${st}">${D}${KEY[id]?`<div class="keynote"><b>핵심 변수</b> · ${esc(KEY[id])}</div>`:''}</div>`);
  if(id==='vang')box.insertAdjacentHTML('beforeend','<div class="unit" id="mInfo"></div>');
  if(id==='qe')box.insertAdjacentHTML('beforeend','<div class="unit" id="rInfo"></div>');}}
 build();
