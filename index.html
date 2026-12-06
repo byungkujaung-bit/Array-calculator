@@ -20,7 +20,8 @@
     - LED 피치 ≠ 광섬유 피치면 채널 위치마다 어긋남이 달라짐
     - 중앙 채널은 광선 16만 개, 결합된 광선의 u = n·sinθ 를 모아 각도분포에 사용
  3) farfield(p,us) 출력 각도 분포
-    - 모드 혼합: 확률 1−exp(−L/lmix)로 u를 (emd×NA) 원판 안 균일분포로 다시 뽑음
+    - NA 안으로 결합된 광선의 입사각 u(≤NA)를 그대로 출력각으로 씀 → 출력각 ≤ arcsin(NA)
+    - 모드 혼합 없음: 석영 MMF 혼합 길이(수백 m~km) ≫ 사용 길이(~10 m)
     - u² 등간격(=같은 입체각) 히스토그램 × cosθ → 세기, 최대=1 정규화
     - FWHM 전체각, 95% 에너지 반각(t95) 계산
  4) spectrum(p)   가우시안 스펙트럼(FWHM fw, 중심 lc) × 감쇠
@@ -34,7 +35,7 @@
  - 마이크로렌즈 등 광학 부품: simulate()의 광선 진행(x, y, s 계산) 부분에 삽입
  - 새 결과 카드: .kpis 안에 div 추가 → compute()에서 textContent 갱신
  단순화·한계: 렌즈, 끝면 품질, 색/모드 분산, LED 칩 내부 광추출은 미반영.
-             감쇠·모드혼합 길이는 가정값이므로 데이터시트/실측으로 교체할 것.
+             감쇠는 가정값이므로 데이터시트 값으로 교체할 것. 모드 혼합은 무시(강한 감김·굽힘 시 오차).
 ============================================================================
 -->
 <html lang="ko">
@@ -116,8 +117,6 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <fieldset><legend>3. 광섬유 길이와 출력</legend>
 <div class="row"><label for="L">광섬유 길이 <span class="unit">m</span></label><input id="L" type="number" min="0.001" max="1000" step="0.1"></div>
 <div class="row"><label for="a450">감쇠 @450 nm <span class="unit">dB/km</span></label><input id="a450" type="number" min="0" max="2000" step="1"></div>
-<div class="row"><label for="lmix">모드 혼합 길이 <span class="unit">m</span></label><input id="lmix" type="number" min="0.01" max="1000" step="0.1"></div>
-<div class="row"><label for="emd">혼합 후 NA 비율</label><input id="emd" type="number" min="0.2" max="1" step="0.05"></div>
 <div class="row"><label for="zOut">출력면 관측 거리 <span class="unit">µm</span></label><input id="zOut" type="number" min="0" max="100000" step="10"></div>
 </fieldset>
 <div class="btns"><button type="button" id="reset">처음 값으로</button><button type="button" id="copy">결과 복사</button><span id="copied" class="mute" role="status"></span></div>
@@ -189,7 +188,7 @@ details li{margin:4px 0}
 <li>빛이 광섬유 코어 면에 닿고 n·sinθ ≤ NA이면 결합된 것으로 봅니다. NA를 넘는 빛은 클래딩으로 새어 손실로 처리합니다. 옆 광섬유 코어에 들어간 빛은 입력 크로스토크로 셉니다.</li>
 <li>입·출사면 반사 손실은 수직 입사 프레넬 식(코어 n=1.46)으로 계산합니다.</li>
 <li>감쇠는 450 nm 값을 기준으로 파장의 −4제곱(레일리 산란)에 비례한다고 가정합니다. 석영 멀티모드 광섬유는 청색에서 대략 20~40 dB/km입니다(제품 데이터시트로 바꿔 넣으세요).</li>
-<li>짧고 곧은 광섬유는 입사 각도를 보존합니다. 길이가 늘면 1−exp(−L/모드 혼합 길이)의 비율로 각도가 섞여 "혼합 후 NA 비율 × NA" 안으로 고르게 퍼진다고 단순화했습니다. 모드 혼합 길이는 굽힘·응력에 따라 크게 달라지므로 실측으로 맞추는 값입니다.</li>
+<li>광섬유 NA 안(n·sinθ ≤ NA)으로 들어온 빛만 결합되고, 그 빛은 각도를 출력까지 그대로 보존한다고 가정합니다(모드 혼합 없음). 따라서 출력 각도는 LED 지향각과 광섬유 NA 중 좁은 쪽으로 정해지고, NA 각도를 넘지 않습니다. 석영 멀티모드 광섬유의 모드 혼합 길이는 보통 수백 m~km 단위라 10 m 정도에서는 섞임이 작기 때문입니다. 광섬유를 작은 반경으로 여러 번 감거나 강하게 누르면 섞임이 커져 출력이 이 계산과 달라질 수 있습니다.</li>
 <li>렌즈, LED 칩 내부 광추출, 광섬유 끝면 각도·연마 품질, 색분산과 모드 분산은 아직 넣지 않았습니다.</li>
 </ul></details>
 </section>
@@ -198,8 +197,8 @@ details li{margin:4px 0}
 <script>
 {
 const $=id=>document.getElementById(id);
-const IDS=['ledD','ledP','lay','nCh','lc','fw','vang','core','clad','na','fP','gap','ng','mis','dir','L','a450','lmix','emd','zOut'];
-const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,vang:120,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:1,a450:30,lmix:1,emd:0.8,zOut:100};
+const IDS=['ledD','ledP','lay','nCh','lc','fw','vang','core','clad','na','fP','gap','ng','mis','dir','L','a450','zOut'];
+const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,vang:120,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:10,a450:30,zOut:100};
 const PRE={base:{},mis:{mis:50},big:{ledD:40},mm2d:{lay:'2D',nCh:6}};
 const NCORE=1.46;
 const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180)),vangOf=m=>2*Math.acos(.5**(1/m))*180/Math.PI;
@@ -232,7 +231,7 @@ function simulate(p){
  return{chans,us,per,nx,ny};
 }
 function farfield(p,us){
- const R=rng(7),pm=1-Math.exp(-p.L/p.lmix),ue=p.emd*p.na,v=us.map(u=>R()<pm?ue*Math.sqrt(R()):u);
+ const v=us;
  const B=48,w2=p.na*p.na,dw=w2/B,h=new Array(B).fill(0);for(const u of v)h[Math.min(B-1,Math.floor(u*u/dw))]++;
  let I=h.map((n,b)=>n*Math.sqrt(1-(b+.5)*dw));
  I=I.map((x,b)=>(x*2+(I[b-1]??x)+(I[b+1]??x))/4);
