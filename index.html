@@ -13,7 +13,7 @@
  2) simulate(p)   몬테카를로 광선 추적 (고정 시드 난수 rng → 결과 재현 가능)
     - LED: 한 변 ledD 정사각형 발광면에서 균일 발광, 각도 분포 cos^m θ (lm=1 램버시안)
            샘플링: cosθ = U^(1/(m+1)). 지향각 vang(전체)↔m: m = ln0.5/ln(cos(vang/2))
-           vang 입력칸은 IDS에 없고 lm과 서로 연동(syncAng)만 함
+           입력은 지향각 vang만 받고, m은 rd()에서 mOf(vang)로 자동 계산
     - gap(µm)만큼 진행 → 광섬유 면에서 가장 가까운 광섬유 코어 안인지 검사
     - 결합 조건: n_gap·sinθ ≤ NA. 자기 채널이면 own, 다른 채널이면 nb(크로스토크)
     - 정렬 어긋남: offs(p) = mis%/100 × 광섬유피치/2 (x, y, 대각)
@@ -101,7 +101,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <div class="row"><label for="lc">중심 파장 <span class="unit">nm</span></label><input id="lc" type="number" min="380" max="520" step="1"></div>
 <div class="row"><label for="fw">스펙트럼 FWHM <span class="unit">nm</span></label><input id="fw" type="number" min="1" max="80" step="1"></div>
 <div class="row"><label for="vang">지향각 (전체, 절반 세기) <span class="unit">°</span></label><input id="vang" type="number" min="10" max="170" step="1"></div>
-<div class="row"><label for="lm">방사 패턴 m <span class="unit">(cos<sup>m</sup>, 1=램버시안)</span></label><input id="lm" type="number" min="0.25" max="200" step="0.1"></div>
+<div class="unit" id="mInfo" style="margin:-2px 0 4px"></div>
 </fieldset>
 <fieldset><legend>2. 광섬유 어레이와 정렬</legend>
 <div class="row"><label for="core">코어 지름 <span class="unit">µm</span></label><input id="core" type="number" min="2" max="1000" step="1"></div>
@@ -157,7 +157,7 @@ details li{margin:4px 0}
 </style>
 <section class="res" aria-live="polite">
 <div class="card"><h2>구성 모식도 (옆에서 본 모습)</h2>
-<div class="lg"><span><i id="lgLed"></i>LED 빛 (전체 방사)</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
+<div class="lg"><span><i id="lgLed"></i>LED 빛 (진한 부분 = 지향각 안, 옅은 부분 = 그 밖)</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
 <div class="fig" id="scF"><svg id="sc" role="img" aria-label="LED, 간격, 광섬유 어레이, 출력광 모식도"></svg></div>
 <div class="mute" id="scN" style="margin-top:6px"></div></div>
 <div class="kpis">
@@ -198,17 +198,16 @@ details li{margin:4px 0}
 <script>
 {
 const $=id=>document.getElementById(id);
-const IDS=['ledD','ledP','lay','nCh','lc','fw','lm','core','clad','na','fP','gap','ng','mis','dir','L','a450','lmix','emd','zOut'];
-const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,lm:1,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:1,a450:30,lmix:1,emd:0.8,zOut:100};
+const IDS=['ledD','ledP','lay','nCh','lc','fw','vang','core','clad','na','fP','gap','ng','mis','dir','L','a450','lmix','emd','zOut'];
+const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,vang:120,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:1,a450:30,lmix:1,emd:0.8,zOut:100};
 const PRE={base:{},mis:{mis:50},big:{ledD:40},mm2d:{lay:'2D',nCh:6}};
 const NCORE=1.46;
 const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180)),vangOf=m=>2*Math.acos(.5**(1/m))*180/Math.PI;
-function syncAng(from){if(from==='vang'){let v=parseFloat($('vang').value);if(!isFinite(v))return;v=Math.min(170,Math.max(10,v));$('lm').value=+mOf(v).toFixed(3)}else{const m=parseFloat($('lm').value);if(isFinite(m)&&m>0)$('vang').value=+vangOf(m).toFixed(1)}}
 let norm=false,last=null;
-function setVals(o){for(const k of IDS)$(k).value=o[k];syncAng('lm')}
+function setVals(o){for(const k of IDS)$(k).value=o[k];}
 function load(){let s=null;try{s=JSON.parse(localStorage.getItem('fibcalc')||'null')}catch(e){}setVals(Object.assign({},BASE,s||{}));}
 function save(p){try{localStorage.setItem('fibcalc',JSON.stringify(p))}catch(e){}}
-function rd(){const p={};for(const k of IDS){const e=$(k);if(e.tagName==='SELECT'){p[k]=e.value;continue}let v=parseFloat(e.value);const mn=+e.min,mx=+e.max;if(!isFinite(v))v=BASE[k];v=Math.min(mx,Math.max(mn,v));p[k]=v}p.nCh=Math.round(p.nCh);p.ngN=+p.ng;return p}
+function rd(){const p={};for(const k of IDS){const e=$(k);if(e.tagName==='SELECT'){p[k]=e.value;continue}let v=parseFloat(e.value);const mn=+e.min,mx=+e.max;if(!isFinite(v))v=BASE[k];v=Math.min(mx,Math.max(mn,v));p[k]=v}p.nCh=Math.round(p.nCh);p.ngN=+p.ng;p.lm=mOf(p.vang);return p}
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function offs(p){const o=p.mis/100*p.fP/2;return p.dir==='x'?[o,0]:p.dir==='y'?[0,o]:[o,o]}
 function simulate(p){
@@ -257,6 +256,7 @@ function compute(){
  const sim=simulate(p),C=sim.chans.find(c=>c.c),ff=farfield(p,sim.us),sp=spectrum(p);
  const Tin=1-((NCORE-p.ngN)/(NCORE+p.ngN))**2,Tout=1-((NCORE-1)/(NCORE+1))**2,tot=C.own*Tin*sp.Tw*Tout;
  last={p,sim,C,ff,sp,Tin,Tout,tot};
+ $('mInfo').textContent=`→ 방사 패턴 cos^m θ, m = ${p.lm.toFixed(2)} (자동 계산, ${Math.abs(p.lm-1)<.05?'램버시안':p.lm>1?'램버시안보다 앞으로 모임':'램버시안보다 넓게 퍼짐'})`;
  const [ox,oy]=offs(p);$('misV').textContent=p.mis+'% · '+Math.hypot(ox,oy).toFixed(1)+' µm';
  $('kTot').textContent=pct(tot);$('kTotS').textContent=tot>0?(10*Math.log10(tot)).toFixed(1)+' dB':'';
  $('kEta').textContent=pct(C.own);
@@ -324,8 +324,10 @@ function drawSchem(){
  let g='';
  if(p.ngN>1)g+=`<rect x="${xL}" y="${top}" width="${xF-xL}" height="${bH}" fill="var(--s1)" fill-opacity=".08"/>`;
  g+=`<rect x="${x0}" y="${top}" width="${xL-x0-2}" height="${bH}" rx="3" fill="var(--panel)" stroke="var(--line)"/>`;
- const yl=ly(ci),ta=Math.asin(Math.min(1,p.na/p.ngN)),tl=Math.PI/3,reach=Math.max(xF,xL+30)-xL;
- g+=`<polygon points="${xL},${Y(yl)} ${xL+reach},${Y(yl)-reach*Math.tan(tl)} ${xL+reach},${Y(yl)+reach*Math.tan(tl)}" fill="${lc}" fill-opacity=".16"/>`;
+ const yl=ly(ci),ta=Math.asin(Math.min(1,p.na/p.ngN)),th=p.vang/2*Math.PI/180,reach=Math.max(xF-xL,46),lim=bH/2-4;
+ const fan=(a,op)=>{const dx=Math.min(reach,lim/Math.max(Math.tan(a),1e-6)),dy=Math.min(lim,dx*Math.tan(a));return`<polygon points="${xL},${Y(yl)} ${xL+dx},${Y(yl)-dy} ${xL+dx},${Y(yl)+dy}" fill="${lc}" fill-opacity="${op}"/>`};
+ g+=fan(80*Math.PI/180,.07)+fan(th,.22);
+ {const r=Math.min(reach,40);g+=`<line x1="${xL}" y1="${Y(yl)}" x2="${xL+r*Math.cos(th)}" y2="${Y(yl)-r*Math.sin(th)}" stroke="${lc}" stroke-width="1.2"/><line x1="${xL}" y1="${Y(yl)}" x2="${xL+r*Math.cos(th)}" y2="${Y(yl)+r*Math.sin(th)}" stroke="${lc}" stroke-width="1.2"/>`}
  if(p.gap>0)g+=`<polygon points="${xL},${Y(yl)-p.ledD/2*k} ${xF},${Y(yl)-p.ledD/2*k-p.gap*k*Math.tan(ta)} ${xF},${Y(yl)+p.ledD/2*k+p.gap*k*Math.tan(ta)} ${xL},${Y(yl)+p.ledD/2*k}" fill="var(--s2)" fill-opacity=".55"/>`;
  for(const ix of js){const y=fy(ix),cy0=Y(y),hc=p.clad/2*k,hr=p.core/2*k,c=ix===ci;
   g+=`<rect x="${xF}" y="${cy0-hc}" width="${xa-xF}" height="${2*hc}" fill="var(--panel)" stroke="${c?'var(--s2)':'var(--mute)'}" stroke-width="${c?1.6:.8}"/><rect x="${xF}" y="${cy0-hr}" width="${xa-xF}" height="${2*hr}" fill="var(--core)" fill-opacity=".6"/>`;}
@@ -339,7 +341,7 @@ function drawSchem(){
  if(ff.n){g+=`<polygon points="${xo},${yc-hr2} ${xz},${yc-D/2*k2} ${xz},${yc+D/2*k2} ${xo},${yc+hr2}" fill="${lc}" fill-opacity=".3"/>`;
   g+=`<line x1="${xz}" x2="${xz}" y1="${top}" y2="${bot}" stroke="var(--mute)" stroke-dasharray="4 3"/><line x1="${xz+6}" x2="${xz+6}" y1="${yc-D/2*k2}" y2="${yc+D/2*k2}" stroke="var(--ink)" stroke-width="1.2"/>`;}
  const T=(x,y,t,a)=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${t}</text>`;
- g+=T(x0,24,narrow?`LED □${p.ledD} · 피치 ${p.ledP} µm`:`microLED □${p.ledD} µm · 지향각 ${vangOf(p.lm).toFixed(0)}° · 피치 ${p.ledP} µm · ${p.lc} nm`);
+ g+=T(x0,24,narrow?`LED □${p.ledD} · 피치 ${p.ledP} µm`:`microLED □${p.ledD} µm · 지향각 ${p.vang}° · 피치 ${p.ledP} µm · ${p.lc} nm`);
  g+=T(xb,24,narrow?'출력 끝 (확대)':'출력 끝 (확대, 중앙 채널)');
  g+=T(x0,H-28,`간격 ${p.gap} µm (${p.ngN>1?'젤':'공기'}) · NA ${p.na}`);
  g+=T(x0,H-10,narrow?`코어 ${p.core}/외경 ${p.clad} µm`:`코어 ${p.core} / 외경 ${p.clad} µm · 광섬유 피치 ${p.fP} µm`);
@@ -353,11 +355,11 @@ function drawSchem(){
 }
 function drawAll(){drawSchem();drawTop();drawSp();drawFf()}
 let tm=0;const sched=()=>{clearTimeout(tm);tm=setTimeout(compute,60)};
-$('f').addEventListener('input',e=>{if(e.target.id==='vang'||e.target.id==='lm')syncAng(e.target.id);sched()});$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
+$('f').addEventListener('input',sched);$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
 document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{setVals(Object.assign({},BASE,PRE[b.dataset.pre]));compute()});
 $('reset').onclick=()=>{setVals(BASE);compute()};
 $('norm').onclick=()=>{norm=!norm;$('norm').setAttribute('aria-pressed',norm);drawSp()};
-$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED □${p.ledD}µm(지향각 ${vangOf(p.lm).toFixed(0)}°, m=${p.lm})/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
+$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED □${p.ledD}µm(지향각 ${p.vang}°, m=${p.lm.toFixed(2)})/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
 const ro=new ResizeObserver(drawAll);['scF','tvF','spF','ffF'].forEach(i=>ro.observe($(i)));
 load();compute();
 }
