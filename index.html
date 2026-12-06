@@ -11,8 +11,9 @@
  계산 흐름 (모두 <script> 안, 단위 µm / nm / m)
  1) rd()          입력 읽기 + min/max로 자르기. 입력 id 목록 = IDS, 기본값 = BASE.
  2) simulate(p)   몬테카를로 광선 추적 (고정 시드 난수 rng → 결과 재현 가능)
-    - LED: 지름 ledD 원판에서 균일 발광, 각도 분포 cos^m θ (lm=1 램버시안)
-           샘플링: cosθ = U^(1/(m+1))
+    - LED: 한 변 ledD 정사각형 발광면에서 균일 발광, 각도 분포 cos^m θ (lm=1 램버시안)
+           샘플링: cosθ = U^(1/(m+1)). 지향각 vang(전체)↔m: m = ln0.5/ln(cos(vang/2))
+           vang 입력칸은 IDS에 없고 lm과 서로 연동(syncAng)만 함
     - gap(µm)만큼 진행 → 광섬유 면에서 가장 가까운 광섬유 코어 안인지 검사
     - 결합 조건: n_gap·sinθ ≤ NA. 자기 채널이면 own, 다른 채널이면 nb(크로스토크)
     - 정렬 어긋남: offs(p) = mis%/100 × 광섬유피치/2 (x, y, 대각)
@@ -93,13 +94,14 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 <button type="button" data-pre="mm2d">2D 6×6</button>
 </div>
 <fieldset><legend>1. microLED 어레이 (blue)</legend>
-<div class="row"><label for="ledD">발광 지름 <span class="unit">µm</span></label><input id="ledD" type="number" min="1" max="500" step="1"></div>
+<div class="row"><label for="ledD">발광면 한 변 (정사각형) <span class="unit">µm</span></label><input id="ledD" type="number" min="1" max="500" step="1"></div>
 <div class="row"><label for="ledP">피치 <span class="unit">µm</span></label><input id="ledP" type="number" min="5" max="2000" step="1"></div>
 <div class="row"><label for="lay">배열</label><select id="lay"><option value="1D">1D (한 줄)</option><option value="2D">2D (N×N)</option></select></div>
 <div class="row"><label for="nCh">채널 수 N</label><input id="nCh" type="number" min="1" max="16" step="1"></div>
 <div class="row"><label for="lc">중심 파장 <span class="unit">nm</span></label><input id="lc" type="number" min="380" max="520" step="1"></div>
 <div class="row"><label for="fw">스펙트럼 FWHM <span class="unit">nm</span></label><input id="fw" type="number" min="1" max="80" step="1"></div>
-<div class="row"><label for="lm">방사 패턴 m <span class="unit">(1=램버시안)</span></label><input id="lm" type="number" min="0.5" max="20" step="0.5"></div>
+<div class="row"><label for="vang">지향각 (전체, 절반 세기) <span class="unit">°</span></label><input id="vang" type="number" min="10" max="170" step="1"></div>
+<div class="row"><label for="lm">방사 패턴 m <span class="unit">(cos<sup>m</sup>, 1=램버시안)</span></label><input id="lm" type="number" min="0.25" max="200" step="0.1"></div>
 </fieldset>
 <fieldset><legend>2. 광섬유 어레이와 정렬</legend>
 <div class="row"><label for="core">코어 지름 <span class="unit">µm</span></label><input id="core" type="number" min="2" max="1000" step="1"></div>
@@ -168,7 +170,7 @@ details li{margin:4px 0}
 </div>
 <div id="warn" class="warn"></div>
 <div class="card"><h2 id="tvT">위에서 본 정렬 상태</h2>
-<div class="lg"><span><i style="background:var(--s1)"></i>microLED 발광 영역</span><span><i style="background:var(--core)"></i>광섬유 코어</span><span><i style="border:1.5px solid var(--mute)"></i>광섬유 바깥지름</span><span><i style="border:2px solid var(--s2)"></i>중앙 채널</span></div>
+<div class="lg"><span><i style="background:var(--s1);border-radius:0"></i>microLED 발광면 (정사각형)</span><span><i style="background:var(--core)"></i>광섬유 코어</span><span><i style="border:1.5px solid var(--mute)"></i>광섬유 바깥지름</span><span><i style="border:2px solid var(--s2)"></i>중앙 채널</span></div>
 <div class="fig" id="tvF"><svg id="tv" role="img" aria-label="LED 어레이와 광섬유 어레이 위에서 본 그림"></svg></div></div>
 <div class="two">
 <div class="card"><h2>출력 스펙트럼</h2>
@@ -183,7 +185,7 @@ details li{margin:4px 0}
 <div class="card"><h2>채널별 결합 효율</h2><div class="mute" id="chN" style="margin:-6px 0 8px"></div><div class="chgw"><div class="chg" id="chg"></div></div></div>
 </div>
 <details><summary>모델 가정과 한계</summary><ul>
-<li>LED는 지정한 지름의 원판 위에서 고르게 빛나고, 각도 분포는 cos<sup>m</sup>θ (m=1이 램버시안)로 가정합니다. 채널당 수천~수만 개 광선을 고정 난수로 추적합니다.</li>
+<li>LED는 한 변이 지정한 길이인 정사각형 발광면(배열 방향과 나란히 놓임) 위에서 고르게 빛나고, 각 점의 각도 분포는 cos<sup>m</sup>θ로 가정합니다. m과 지향각(세기가 절반이 되는 전체 각도 2θ½)은 m = ln0.5 / ln(cos θ½)로 서로 바뀝니다. m=1(램버시안)은 지향각 120°입니다. 채널당 수천~수만 개 광선을 고정 난수로 추적합니다.</li>
 <li>빛이 광섬유 코어 면에 닿고 n·sinθ ≤ NA이면 결합된 것으로 봅니다. NA를 넘는 빛은 클래딩으로 새어 손실로 처리합니다. 옆 광섬유 코어에 들어간 빛은 입력 크로스토크로 셉니다.</li>
 <li>입·출사면 반사 손실은 수직 입사 프레넬 식(코어 n=1.46)으로 계산합니다.</li>
 <li>감쇠는 450 nm 값을 기준으로 파장의 −4제곱(레일리 산란)에 비례한다고 가정합니다. 석영 멀티모드 광섬유는 청색에서 대략 20~40 dB/km입니다(제품 데이터시트로 바꿔 넣으세요).</li>
@@ -200,8 +202,10 @@ const IDS=['ledD','ledP','lay','nCh','lc','fw','lm','core','clad','na','fP','gap
 const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,lm:1,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:1,a450:30,lmix:1,emd:0.8,zOut:100};
 const PRE={base:{},mis:{mis:50},big:{ledD:40},mm2d:{lay:'2D',nCh:6}};
 const NCORE=1.46;
+const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180)),vangOf=m=>2*Math.acos(.5**(1/m))*180/Math.PI;
+function syncAng(from){if(from==='vang'){let v=parseFloat($('vang').value);if(!isFinite(v))return;v=Math.min(170,Math.max(10,v));$('lm').value=+mOf(v).toFixed(3)}else{const m=parseFloat($('lm').value);if(isFinite(m)&&m>0)$('vang').value=+vangOf(m).toFixed(1)}}
 let norm=false,last=null;
-function setVals(o){for(const k of IDS)$(k).value=o[k];}
+function setVals(o){for(const k of IDS)$(k).value=o[k];syncAng('lm')}
 function load(){let s=null;try{s=JSON.parse(localStorage.getItem('fibcalc')||'null')}catch(e){}setVals(Object.assign({},BASE,s||{}));}
 function save(p){try{localStorage.setItem('fibcalc',JSON.stringify(p))}catch(e){}}
 function rd(){const p={};for(const k of IDS){const e=$(k);if(e.tagName==='SELECT'){p[k]=e.value;continue}let v=parseFloat(e.value);const mn=+e.min,mx=+e.max;if(!isFinite(v))v=BASE[k];v=Math.min(mx,Math.max(mn,v));p[k]=v}p.nCh=Math.round(p.nCh);p.ngN=+p.ng;return p}
@@ -215,9 +219,9 @@ function simulate(p){
   const lx=(ix-cx)*p.ledP+ox,ly=(iy-cy)*p.ledP+oy;let own=0,nb=0,hit=0;const isC=ix===ci&&iy===cj;
   const nr=isC?Math.max(per,160000):per;
   for(let r=0;r<nr;r++){
-   const rr=rL*Math.sqrt(R()),ph=6.283185307*R();
+   const sx0=(R()-.5)*p.ledD,sy0=(R()-.5)*p.ledD;
    const c=R()**ex,s=Math.sqrt(1-c*c),ps=6.283185307*R(),t=c>1e-9?p.gap*s/c:1e9;
-   const x=lx+rr*Math.cos(ph)+t*Math.cos(ps),y=ly+rr*Math.sin(ph)+t*Math.sin(ps);
+   const x=lx+sx0+t*Math.cos(ps),y=ly+sy0+t*Math.sin(ps);
    const jx=Math.round(x/p.fP+cx),jy=two?Math.round(y/p.fP+cy):0;
    if(jx<0||jx>=nx||jy<0||jy>=ny)continue;
    const dx=x-(jx-cx)*p.fP,dy=y-(jy-cy)*p.fP;if(dx*dx+dy*dy>rc2)continue;
@@ -276,7 +280,7 @@ function drawTop(){
  const sx=(sim.nx-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+20,sy=(sim.ny-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(oy)+20;
  const k=Math.min((W-20)/sx,(H-44)/sy),X=x=>W/2+x*k,Y=y=>(H-30)/2+y*k,cx=(sim.nx-1)/2,cy=(sim.ny-1)/2;let g='';
  for(const c of sim.chans){const fx=(c.ix-cx)*p.fP,fy=(c.iy-cy)*p.fP;g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.clad/2*k}" fill="none" stroke="var(--mute)" stroke-width="1.2"/><circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.core/2*k}" fill="var(--core)" fill-opacity=".55"/>`}
- for(const c of sim.chans){const lx=(c.ix-cx)*p.ledP+ox,ly=(c.iy-cy)*p.ledP+oy;g+=`<circle cx="${X(lx)}" cy="${Y(ly)}" r="${Math.max(1.2,p.ledD/2*k)}" fill="var(--s1)" fill-opacity=".85"/>`;if(c.c)g+=`<circle cx="${X((c.ix-cx)*p.fP)}" cy="${Y((c.iy-cy)*p.fP)}" r="${p.clad/2*k+4}" fill="none" stroke="var(--s2)" stroke-width="2"/>`}
+ for(const c of sim.chans){const lx=(c.ix-cx)*p.ledP+ox,ly=(c.iy-cy)*p.ledP+oy;{const h=Math.max(1.2,p.ledD/2*k);g+=`<rect x="${X(lx)-h}" y="${Y(ly)-h}" width="${2*h}" height="${2*h}" fill="var(--s1)" fill-opacity=".85"/>`}if(c.c)g+=`<circle cx="${X((c.ix-cx)*p.fP)}" cy="${Y((c.iy-cy)*p.fP)}" r="${p.clad/2*k+4}" fill="none" stroke="var(--s2)" stroke-width="2"/>`}
  const bar=p.fP*k;g+=`<line x1="12" x2="${12+bar}" y1="${H-14}" y2="${H-14}" stroke="var(--ink)" stroke-width="2"/><text x="${18+bar}" y="${H-10}">${p.fP} µm</text>`;
  s.innerHTML=g;
 }
@@ -335,7 +339,7 @@ function drawSchem(){
  if(ff.n){g+=`<polygon points="${xo},${yc-hr2} ${xz},${yc-D/2*k2} ${xz},${yc+D/2*k2} ${xo},${yc+hr2}" fill="${lc}" fill-opacity=".3"/>`;
   g+=`<line x1="${xz}" x2="${xz}" y1="${top}" y2="${bot}" stroke="var(--mute)" stroke-dasharray="4 3"/><line x1="${xz+6}" x2="${xz+6}" y1="${yc-D/2*k2}" y2="${yc+D/2*k2}" stroke="var(--ink)" stroke-width="1.2"/>`;}
  const T=(x,y,t,a)=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${t}</text>`;
- g+=T(x0,24,narrow?`LED Ø${p.ledD} · 피치 ${p.ledP} µm`:`microLED Ø${p.ledD} µm · 피치 ${p.ledP} µm · ${p.lc} nm`);
+ g+=T(x0,24,narrow?`LED □${p.ledD} · 피치 ${p.ledP} µm`:`microLED □${p.ledD} µm · 지향각 ${vangOf(p.lm).toFixed(0)}° · 피치 ${p.ledP} µm · ${p.lc} nm`);
  g+=T(xb,24,narrow?'출력 끝 (확대)':'출력 끝 (확대, 중앙 채널)');
  g+=T(x0,H-28,`간격 ${p.gap} µm (${p.ngN>1?'젤':'공기'}) · NA ${p.na}`);
  g+=T(x0,H-10,narrow?`코어 ${p.core}/외경 ${p.clad} µm`:`코어 ${p.core} / 외경 ${p.clad} µm · 광섬유 피치 ${p.fP} µm`);
@@ -349,11 +353,11 @@ function drawSchem(){
 }
 function drawAll(){drawSchem();drawTop();drawSp();drawFf()}
 let tm=0;const sched=()=>{clearTimeout(tm);tm=setTimeout(compute,60)};
-$('f').addEventListener('input',sched);$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
+$('f').addEventListener('input',e=>{if(e.target.id==='vang'||e.target.id==='lm')syncAng(e.target.id);sched()});$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
 document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{setVals(Object.assign({},BASE,PRE[b.dataset.pre]));compute()});
 $('reset').onclick=()=>{setVals(BASE);compute()};
 $('norm').onclick=()=>{norm=!norm;$('norm').setAttribute('aria-pressed',norm);drawSp()};
-$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED ${p.ledD}µm/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
+$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED □${p.ledD}µm(지향각 ${vangOf(p.lm).toFixed(0)}°, m=${p.lm})/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
 const ro=new ResizeObserver(drawAll);['scF','tvF','spF','ffF'].forEach(i=>ro.observe($(i)));
 load();compute();
 }
