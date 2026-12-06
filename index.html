@@ -136,6 +136,8 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig.short{min-height:220px}
 .fig.flat{min-height:150px}
+#scF{min-height:280px}
+@media(max-width:600px){#scF{min-height:240px}}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
 .lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:-4px 0 6px}
@@ -152,6 +154,10 @@ details{font-size:14px;color:var(--mute)}
 details li{margin:4px 0}
 </style>
 <section class="res" aria-live="polite">
+<div class="card"><h2>구성 모식도 (옆에서 본 모습)</h2>
+<div class="lg"><span><i id="lgLed"></i>LED 빛 (전체 방사)</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
+<div class="fig" id="scF"><svg id="sc" role="img" aria-label="LED, 간격, 광섬유 어레이, 출력광 모식도"></svg></div>
+<div class="mute" id="scN" style="margin-top:6px"></div></div>
 <div class="kpis">
 <div class="kpi main"><span>출력 세기 (LED 발광 대비, 중앙 채널)</span><b id="kTot">–</b><span id="kTotS"></span></div>
 <div class="kpi"><span>결합 효율 (NA 안)</span><b id="kEta">–</b></div>
@@ -301,14 +307,54 @@ function drawFf(){
  }else s.innerHTML=g+`<text x="${W/2}" y="${H/2}" text-anchor="middle">결합된 빛이 없습니다</text>`;
 }
 function hover(s,tip,m,W,fn,lid){s.onpointermove=e=>{const r=s.getBoundingClientRect(),x=e.clientX-r.left;if(x<m.l||x>W-m.r){tip.style.display='none';return}const o=fn(x);if(!o)return;const ln=$(lid);ln.setAttribute('x1',o[0]);ln.setAttribute('x2',o[0]);ln.setAttribute('visibility','visible');tip.textContent=o[1];tip.style.display='block';tip.style.left=Math.min(W-tip.offsetWidth-4,Math.max(4,o[0]-tip.offsetWidth/2))+'px';tip.style.top='4px'};s.onpointerleave=()=>{tip.style.display='none';const ln=$(lid);if(ln)ln.setAttribute('visibility','hidden')}}
-function drawAll(){drawTop();drawSp();drawFf()}
+function lcol(l){let r=0,g=0,b=0;if(l<440){r=(440-l)/60;b=1}else if(l<490){g=(l-440)/50;b=1}else if(l<510){g=1;b=(510-l)/20}else{r=(l-510)/70;g=1}return`rgb(${Math.round(255*Math.min(1,Math.max(0,r)))},${Math.round(255*g)},${Math.round(255*b)})`}
+function drawSchem(){
+ const s=$('sc');if(!last)return;const {p,ff,sim}=last,W=s.clientWidth,H=s.clientHeight,narrow=W<560;
+ const lc=lcol(p.lc);$('lgLed').style.background=lc;
+ const top=44,bot=H-50,bH=bot-top,yc=top+bH/2,xa=W*(narrow?.5:.47),xb=xa+(narrow?40:64),x0=16,xL=x0+16;
+ const two=p.lay==='2D',N=p.nCh,cx=(N-1)/2,ci=Math.floor(cx),[ox,oy]=offs(p),js=[];
+ for(let j=-2;j<=2;j++){const ix=ci+j;if(ix>=0&&ix<N)js.push(ix)}
+ const sy=(js.length-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+10;
+ let k=bH/sy;if(p.gap*k>xa-60-xL)k=(xa-60-xL)/Math.max(p.gap,1e-6);
+ const Y=y=>yc+y*k,xF=xL+p.gap*k,fy=ix=>(ix-cx)*p.fP-(ci-cx)*p.fP,ly=ix=>(ix-cx)*p.ledP+ox-(ci-cx)*p.fP;
+ let g='';
+ if(p.ngN>1)g+=`<rect x="${xL}" y="${top}" width="${xF-xL}" height="${bH}" fill="var(--s1)" fill-opacity=".08"/>`;
+ g+=`<rect x="${x0}" y="${top}" width="${xL-x0-2}" height="${bH}" rx="3" fill="var(--panel)" stroke="var(--line)"/>`;
+ const yl=ly(ci),ta=Math.asin(Math.min(1,p.na/p.ngN)),tl=Math.PI/3,reach=Math.max(xF,xL+30)-xL;
+ g+=`<polygon points="${xL},${Y(yl)} ${xL+reach},${Y(yl)-reach*Math.tan(tl)} ${xL+reach},${Y(yl)+reach*Math.tan(tl)}" fill="${lc}" fill-opacity=".16"/>`;
+ if(p.gap>0)g+=`<polygon points="${xL},${Y(yl)-p.ledD/2*k} ${xF},${Y(yl)-p.ledD/2*k-p.gap*k*Math.tan(ta)} ${xF},${Y(yl)+p.ledD/2*k+p.gap*k*Math.tan(ta)} ${xL},${Y(yl)+p.ledD/2*k}" fill="var(--s2)" fill-opacity=".55"/>`;
+ for(const ix of js){const y=fy(ix),cy0=Y(y),hc=p.clad/2*k,hr=p.core/2*k,c=ix===ci;
+  g+=`<rect x="${xF}" y="${cy0-hc}" width="${xa-xF}" height="${2*hc}" fill="var(--panel)" stroke="${c?'var(--s2)':'var(--mute)'}" stroke-width="${c?1.6:.8}"/><rect x="${xF}" y="${cy0-hr}" width="${xa-xF}" height="${2*hr}" fill="var(--core)" fill-opacity=".6"/>`;}
+ for(const ix of js){const h=Math.max(1.5,p.ledD/2*k);g+=`<rect x="${xL-4}" y="${Y(ly(ix))-h}" width="5" height="${2*h}" rx="1" fill="${lc}"/>`}
+ const bx=(xa+xb)/2;g+=`<path d="M${bx-10} ${top+6} L${bx-2} ${bot-6} M${bx+2} ${top+6} L${bx+10} ${bot-6}" stroke="var(--mute)" stroke-width="1.5" fill="none"/>`;
+ g+=`<text x="${bx}" y="${top-8}" text-anchor="middle">L ${p.L} m</text>`;
+ const xo=xb+(narrow?24:40),D=p.core+2*p.zOut*Math.tan(ff.t95*Math.PI/180),avail=W-16-xo-8;
+ let k2=bH/(Math.max(D,p.clad)*1.15);if(p.zOut*k2>avail)k2=avail/Math.max(p.zOut,1e-6);
+ const hc2=p.clad/2*k2,hr2=p.core/2*k2,xz=xo+p.zOut*k2;
+ g+=`<rect x="${xb}" y="${yc-hc2}" width="${xo-xb}" height="${2*hc2}" fill="var(--panel)" stroke="var(--s2)" stroke-width="1.6"/><rect x="${xb}" y="${yc-hr2}" width="${xo-xb}" height="${2*hr2}" fill="var(--core)" fill-opacity=".6"/>`;
+ if(ff.n){g+=`<polygon points="${xo},${yc-hr2} ${xz},${yc-D/2*k2} ${xz},${yc+D/2*k2} ${xo},${yc+hr2}" fill="${lc}" fill-opacity=".3"/>`;
+  g+=`<line x1="${xz}" x2="${xz}" y1="${top}" y2="${bot}" stroke="var(--mute)" stroke-dasharray="4 3"/><line x1="${xz+6}" x2="${xz+6}" y1="${yc-D/2*k2}" y2="${yc+D/2*k2}" stroke="var(--ink)" stroke-width="1.2"/>`;}
+ const T=(x,y,t,a)=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${t}</text>`;
+ g+=T(x0,24,narrow?`LED Ø${p.ledD} · 피치 ${p.ledP} µm`:`microLED Ø${p.ledD} µm · 피치 ${p.ledP} µm · ${p.lc} nm`);
+ g+=T(xb,24,narrow?'출력 끝 (확대)':'출력 끝 (확대, 중앙 채널)');
+ g+=T(x0,H-28,`간격 ${p.gap} µm (${p.ngN>1?'젤':'공기'}) · NA ${p.na}`);
+ g+=T(x0,H-10,narrow?`코어 ${p.core}/외경 ${p.clad} µm`:`코어 ${p.core} / 외경 ${p.clad} µm · 광섬유 피치 ${p.fP} µm`);
+ if(ff.n){g+=T(W-16,H-28,`95% 반각 ${ff.t95.toFixed(1)}°`,'end');g+=T(W-16,H-10,`z ${p.zOut} µm → Ø ${D.toFixed(0)} µm`,'end')}
+ s.innerHTML=g;
+ const [ox2,oy2]=offs(p),notes=[];
+ if(N>js.length)notes.push(`${N}${two?'×'+N:''}채널 중 가운데 ${js.length}개만 그렸습니다.`);
+ if(p.mis>0)notes.push(p.dir==='y'?`y 방향 어긋남 ${oy2.toFixed(1)} µm는 그림 평면에 수직이라 보이지 않습니다.`:`LED 어레이가 ${ox2.toFixed(1)} µm 어긋나 있습니다${p.dir==='d'?' (대각선: y 성분은 그림에 안 보임)':''}.`);
+ notes.push('입력부와 출력부는 각각 가로·세로 같은 배율로 그려 각도가 실제와 같고, 두 부분의 배율은 서로 다릅니다.');
+ $('scN').textContent=notes.join(' ');
+}
+function drawAll(){drawSchem();drawTop();drawSp();drawFf()}
 let tm=0;const sched=()=>{clearTimeout(tm);tm=setTimeout(compute,60)};
 $('f').addEventListener('input',sched);$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
 document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{setVals(Object.assign({},BASE,PRE[b.dataset.pre]));compute()});
 $('reset').onclick=()=>{setVals(BASE);compute()};
 $('norm').onclick=()=>{norm=!norm;$('norm').setAttribute('aria-pressed',norm);drawSp()};
 $('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED ${p.ledD}µm/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
-const ro=new ResizeObserver(drawAll);['tvF','spF','ffF'].forEach(i=>ro.observe($(i)));
+const ro=new ResizeObserver(drawAll);['scF','tvF','spF','ffF'].forEach(i=>ro.observe($(i)));
 load();compute();
 }
 </script>
