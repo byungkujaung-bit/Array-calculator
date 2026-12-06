@@ -1,64 +1,63 @@
 <!DOCTYPE html>
 <!--
 ============================================================================
- microLED → 광섬유 결합 계산기  (AI·개발자용 설명서)
+ microLED → 광섬유 → 포토다이오드 링크 계산기  (AI·개발자용 설명서)
 ============================================================================
- 무엇: blue microLED 어레이 빛이 광섬유 어레이에 얼마나 들어가고(결합 효율),
-       L m 뒤 광섬유 끝에서 어떤 스펙트럼·세기·퍼짐각으로 나오는지 계산한다.
+ 무엇: blue microLED 어레이 빛이 광섬유 어레이에 결합되고(1·2단계), L m 뒤 출력돼
+       포토다이오드(PD) 어레이에 도달해 전기로 바뀌는 비율과 옆 PD 크로스토크(3단계),
+       그리고 GHz 펄스가 광섬유를 지나며 퍼지는 파형(2단계)을 계산한다.
  형태: 이 HTML 파일 하나가 전부. 서버·빌드·라이브러리 없음(글꼴만 Google Fonts).
-       브라우저로 열면 동작. 입력값은 localStorage('fibcalc')에 저장.
+       입력값은 localStorage('fibcalc2')에 저장.
+ 단위: 길이 µm(광섬유 길이만 m), 파장 nm, 시간 ns(입력 rise/fall은 ps), 주파수 GHz
 
- 계산 흐름 (모두 <script> 안, 단위 µm / nm / m)
- 1) rd()          입력 읽기 + min/max로 자르기. 입력 id 목록 = IDS, 기본값 = BASE.
- 2) simulate(p)   몬테카를로 광선 추적 (고정 시드 난수 rng → 결과 재현 가능)
-    - LED: 한 변 ledD 정사각형 발광면에서 균일 발광, 각도 분포 cos^m θ (lm=1 램버시안)
-           샘플링: cosθ = U^(1/(m+1)). 지향각 vang(전체)↔m: m = ln0.5/ln(cos(vang/2))
-           입력은 지향각 vang만 받고, m은 rd()에서 mOf(vang)로 자동 계산
-    - gap(µm)만큼 진행 → 광섬유 면에서 가장 가까운 광섬유 코어 안인지 검사
-    - 결합 조건: n_gap·sinθ ≤ NA. 자기 채널이면 own, 다른 채널이면 nb(크로스토크)
-    - 정렬 어긋남: offs(p) = mis%/100 × 광섬유피치/2 (x, y, 대각)
-    - LED 피치 ≠ 광섬유 피치면 채널 위치마다 어긋남이 달라짐
-    - 중앙 채널은 광선 16만 개, 결합된 광선의 u = n·sinθ 를 모아 각도분포에 사용
- 3) farfield(p,us) 출력 각도 분포
-    - NA 안으로 결합된 광선의 입사각 u(≤NA)를 그대로 출력각으로 씀 → 출력각 ≤ arcsin(NA)
-    - 모드 혼합 없음: 석영 MMF 혼합 길이(수백 m~km) ≫ 사용 길이(~10 m)
-    - u² 등간격(=같은 입체각) 히스토그램 × cosθ → 세기, 최대=1 정규화
-    - FWHM 전체각, 95% 에너지 반각(t95) 계산
- 4) spectrum(p)   가우시안 스펙트럼(FWHM fw, 중심 lc) × 감쇠
-    - 감쇠 α(λ) = a450 × (450/λ)^4 dB/km (레일리 가정), T = 10^(−α·L/1000/10)
- 5) compute()     총 출력 = 결합효율 × 입사 프레넬 × 감쇠(스펙트럼 평균) × 출사 프레넬
-    - 프레넬: R = ((n1−n2)/(n1+n2))², 코어 n = NCORE(1.46)
- 6) drawTop / drawSp / drawFf  SVG 그림 (위에서 본 정렬, 스펙트럼, 각도분포)
+ 계산 흐름 (<script> 안)
+ 1) rd()        입력 읽기(IDS, BASE). m = mOf(지향각): cos^m 방사, m = ln0.5/ln(cos(θ½))
+ 2) simulate()  몬테카를로 광선 추적(고정 시드)
+    - LED: 한 변 ledD 정사각형 면에서 균일 발광, 각도 cos^m (cosθ = U^(1/(m+1)))
+    - gap 진행 → 가장 가까운 광섬유 코어 안 + n_gap·sinθ ≤ NA 이면 결합
+    - 중앙 LED 광선은 16만 개: 결합 광선 목록 cr{jx,jy,u}(어느 광섬유에, 어떤 각도로)
+ 3) farfield()  광섬유는 입사각을 보존(모드 혼합 무시: 석영 MMF 혼합 길이 ≫ 10 m)
+                → 출력 각도분포, FWHM, 95% 반각. 출력각 ≤ arcsin(NA)
+ 4) spectrum()  가우시안 스펙트럼 × 감쇠 α(λ)=a450·(450/λ)^4 dB/km
+ 5) pulse()     도달 파형
+    - 색분산: 석영 Sellmeier → 군굴절률 ng(λ), 지연 L·ng(λ)/c, 스펙트럼 가중
+    - 모드분산: 계단형(SI) 각 광선 지연 L·ng/c·(1/cosθ_core − 1), sinθ_core = u/n
+                경사형(GI)은 SI 지연 × Δ/8 로 근사(Δ = NA²/2n²)
+    - 임펄스응답 h = 모드 히스토그램 ⊛ 색 히스토그램 (한 주기 원형 컨볼루션)
+    - LED 구동: 주기 1/f, duty, rise/fall(10-90%), 모양 exp(RC) 또는 선형(slew)
+    - 출력 = 입력 ⊛ h (평균 세기 같게 정규화해 모양만 비교)
+ 6) pdTrace()   결합 광선을 각 광섬유 코어 끝의 무작위 점에서 같은 각도로 내보내
+                pdZ 진행 → 정사각형 PD(한 변 pdA, 피치 pdP, x 어긋남 pdMis) 어디에 닿나
+                PD별 비율 × 입사·출사 프레넬 × 감쇠 → 광 도달, × QE → 전기(전자/광자)
+ 7) draw*()     단계별 모식도(drawScheme stage 1·2·3), 정렬도, 차트(SVG)
 
- 기능 추가 위치 안내
- - 새 입력: HTML <form id="f">에 input(id) 추가 → IDS와 BASE에 같은 id 추가
- - 마이크로렌즈 등 광학 부품: simulate()의 광선 진행(x, y, s 계산) 부분에 삽입
- - 새 결과 카드: .kpis 안에 div 추가 → compute()에서 textContent 갱신
- 단순화·한계: 렌즈, 끝면 품질, 색/모드 분산, LED 칩 내부 광추출은 미반영.
-             감쇠는 가정값이므로 데이터시트 값으로 교체할 것. 모드 혼합은 무시(강한 감김·굽힘 시 오차).
+ 기능 추가 위치: 입력 = HTML form에 id 추가 후 IDS·BASE에 추가 / 광학 부품 = simulate·pdTrace의
+ 광선 진행 부분 / 결과 카드 = 해당 단계 .kpis에 추가 후 compute()에서 갱신
+ 단순화: 렌즈, 끝면 품질, LED 칩 내부, PD 대역폭·노이즈, 모드 혼합은 미반영. 감쇠는 가정값.
 ============================================================================
 -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>microLED 광섬유 결합 계산기</title>
+<title>microLED 광섬유 링크 계산기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: an engineer's link-budget tool, dense and exact
-   IDEA a lab data sheet: inputs on the left, the measured result drawn large on the right
-   PICTURE top view of the LED array over the fiber array, live, plus spectrum and far-field plots
-   COLOUR white ground, ink #101418, slate, one warm yellow slab behind the key figure; series blue (input) and orange (output)
+/* VOICE work: an engineer's optical link budget, dense and exact
+   IDEA a lab data sheet in three steps along the light path: LED, fibre, photodiode
+   PICTURE one side-view schematic per step that grows as the light travels, plus live plots
+   COLOUR white ground, ink #101418, slate, warm yellow slab behind the headline figure; blue input, orange output
    TYPE Manrope 700 + Manrope, Korean falls back to the system gothic
-   LAYOUT laptop: 360px input column + result column; phone: title, key figure, picture, inputs */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6573,#9aa4b1);--line:light-dark(#dde1e6,#2a313a);--panel:light-dark(#f5f6f8,#161b22);--slab:#ffd84a;--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--core:light-dark(#9aa4b1,#5b6573);--bad:light-dark(#c0262d,#ff7b7b);--ok:light-dark(#0a7a3a,#4cc38a)}
+   LAYOUT each step: picture left, inputs right, results below; phone: picture, inputs, results */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6573,#9aa4b1);--line:light-dark(#dde1e6,#2a313a);--panel:light-dark(#f5f6f8,#161b22);--slab:#ffd84a;--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--core:light-dark(#9aa4b1,#5b6573);--pd:light-dark(#3a4350,#c3cad3);--bad:light-dark(#c0262d,#ff7b7b);--ok:light-dark(#0a7a3a,#4cc38a)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{word-break:keep-all;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;overflow-x:clip}
-h1{word-break:keep-all;font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
-h2{font-size:18px;margin:0 0 10px;letter-spacing:-.01em}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font-size:22px;margin:0;letter-spacing:-.01em}
+h3{font-size:16px;margin:0 0 8px}
 .mute{color:var(--mute);font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -66,300 +65,420 @@ h2{font-size:18px;margin:0 0 10px;letter-spacing:-.01em}
 <body>
 <style>
 .wrap{max-width:1240px;margin:0 auto;padding:24px max(16px,3vw) 48px}
-.app{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;align-items:start;margin-top:18px}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
-fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0 0 14px;background:var(--panel)}
+.sum{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin:14px 0 0;padding:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px}
+.sum div{font-size:13px;color:var(--mute)}
+.sum b{display:block;font-size:clamp(18px,3.5vw,24px);color:var(--ink);white-space:nowrap}
+.sum .hot{background:var(--slab);border-radius:8px;padding:6px 10px;color:#3a3320}
+.sum .hot b{color:#101418}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+button{font:inherit;font-size:14px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+</style>
+<div class="wrap">
+<h1>microLED → 광섬유 → 포토다이오드 링크 계산기</h1>
+<div class="mute">빛이 지나는 순서대로 1 → 2 → 3단계 조건을 정하면, 각 단계 그림과 결과가 바로 다시 계산됩니다. 처음 값은 예시입니다.</div>
+<div class="sum" aria-live="polite">
+<div class="hot">LED 광 → PD 전기 (중앙 채널)<b id="sTot">–</b></div>
+<div>옆 PD 크로스토크 (가장 큰 것)<b id="sXt">–</b></div>
+<div>광섬유 대역폭 (약)<b id="sBw">–</b></div>
+<div>출력 펄스 변조 깊이<b id="sMd">–</b></div>
+</div>
+<div class="btns" role="group" aria-label="프리셋">
+<button type="button" data-pre="base">기본 예시</button>
+<button type="button" data-pre="mis">광섬유 정렬 50% 틀어짐</button>
+<button type="button" data-pre="far">PD 멀리 (150 µm)</button>
+<button type="button" data-pre="fast">5 GHz 펄스</button>
+<button type="button" data-pre="mm2d">2D 6×6</button>
+<button type="button" id="reset">처음 값으로</button>
+<button type="button" id="copy">결과 복사</button><span id="copied" class="mute" role="status" style="align-self:center"></span>
+</div>
+
+<style>
+.step{border-top:3px solid var(--ink);margin-top:28px;padding-top:14px}
+.step>header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.step>header .n{font-size:22px;font-weight:700;color:var(--s2)}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:20px;align-items:start}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px}
+.fig{position:relative;min-height:300px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.s{min-height:230px}.fig.flat{min-height:150px}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 14px 12px;margin:0;background:var(--panel)}
 legend{font-weight:700;padding:0 6px;font-size:15px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;align-items:center;margin:6px 0}
 .row label{font-size:14px}
 .row input,.row select{font:inherit;font-size:16px;width:100%;height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.row input:focus-visible,.row select:focus-visible,button:focus-visible,input[type=range]:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
 .unit{font-size:13px;color:var(--mute)}
-.rng{margin:10px 0 4px}
-.rng .top{display:flex;justify-content:space-between;font-size:14px}
+.sub{font-weight:700;font-size:14px;margin:12px 0 2px;color:var(--mute)}
+.rng{margin:8px 0 2px}.rng .t{display:flex;justify-content:space-between;font-size:14px}
 input[type=range]{width:100%;height:32px;accent-color:var(--s1)}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
-button{font:inherit;font-size:14px;min-height:40px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
-button:hover{border-color:var(--mute)}
-button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px;margin:16px 0}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.kpi b{display:block;font-size:clamp(18px,4.6vw,24px);line-height:1.2;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi.main{background:var(--slab);border-color:var(--slab);color:#101418}
+.kpi.main span{color:#3a3320}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:-2px 0 6px;align-items:center}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+svg text{font:13px Manrope,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
+.warn{font-size:14px}
+.wf{display:grid;grid-template-columns:minmax(8em,13em) minmax(0,1fr) 5.4em;gap:6px 10px;align-items:center;font-size:14px}
+.wf .bar{height:14px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}
+.wf .v,.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chgw{overflow-x:auto}.chg{display:grid;gap:6px}
+.chg div{border-radius:6px;padding:6px 4px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mute);font-weight:600;font-size:13px}
+details{font-size:14px;color:var(--mute);margin-top:24px}
+details li{margin:4px 0}
 </style>
-<div class="wrap">
-<h1>microLED → 광섬유 결합 계산기</h1>
-<div class="mute">값을 바꾸면 광선 추적(몬테카를로)으로 결합 효율, 출력 스펙트럼, 퍼짐각을 즉시 다시 계산합니다. 처음 값은 예시입니다.</div>
-<div class="app">
+
 <form id="f" autocomplete="off">
-<div class="btns" role="group" aria-label="프리셋">
-<button type="button" data-pre="base">기본 예시</button>
-<button type="button" data-pre="mis">정렬 50% 틀어짐</button>
-<button type="button" data-pre="big">큰 LED (40 µm)</button>
-<button type="button" data-pre="mm2d">2D 6×6</button>
-</div>
-<fieldset><legend>1. microLED 어레이 (blue)</legend>
+<section class="step" id="st1"><header><span class="n">1</span><h2>microLED 조건</h2><span class="mute">발광면, 배열, 파장, 지향각</span></header>
+<div class="top">
+<div class="card"><h3>옆에서 본 LED 어레이와 방사</h3>
+<div class="lg"><span><i class="lc"></i>지향각 안 (세기 50% 이상)</span><span><i class="lc" style="opacity:.35"></i>지향각 밖</span></div>
+<div class="fig" id="f1"><svg id="g1" role="img" aria-label="LED 어레이 모식도"></svg></div>
+<div class="mute" id="n1"></div></div>
+<fieldset><legend>LED 입력</legend>
 <div class="row"><label for="ledD">발광면 한 변 (정사각형) <span class="unit">µm</span></label><input id="ledD" type="number" min="1" max="500" step="1"></div>
-<div class="row"><label for="ledP">피치 <span class="unit">µm</span></label><input id="ledP" type="number" min="5" max="2000" step="1"></div>
+<div class="row"><label for="ledP">LED 피치 <span class="unit">µm</span></label><input id="ledP" type="number" min="5" max="2000" step="1"></div>
 <div class="row"><label for="lay">배열</label><select id="lay"><option value="1D">1D (한 줄)</option><option value="2D">2D (N×N)</option></select></div>
 <div class="row"><label for="nCh">채널 수 N</label><input id="nCh" type="number" min="1" max="16" step="1"></div>
 <div class="row"><label for="lc">중심 파장 <span class="unit">nm</span></label><input id="lc" type="number" min="380" max="520" step="1"></div>
 <div class="row"><label for="fw">스펙트럼 FWHM <span class="unit">nm</span></label><input id="fw" type="number" min="1" max="80" step="1"></div>
 <div class="row"><label for="vang">지향각 (전체, 절반 세기) <span class="unit">°</span></label><input id="vang" type="number" min="10" max="170" step="1"></div>
-<div class="unit" id="mInfo" style="margin:-2px 0 4px"></div>
+<div class="unit" id="mInfo"></div>
 </fieldset>
-<fieldset><legend>2. 광섬유 어레이와 정렬</legend>
+</div>
+</section>
+
+<section class="step" id="st2"><header><span class="n">2</span><h2>광섬유 조건과 출력광</h2><span class="mute">결합, 감쇠, 파장·경로별 도달 시간 차이, 펄스 파형</span></header>
+<div class="top">
+<div class="card"><h3>LED + 광섬유 (옆에서 본 모습)</h3>
+<div class="lg"><span><i class="lc"></i>LED 빛</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
+<div class="fig" id="f2"><svg id="g2" role="img" aria-label="LED와 광섬유 모식도"></svg></div>
+<div class="mute" id="n2"></div></div>
+<fieldset><legend>광섬유 입력</legend>
 <div class="row"><label for="core">코어 지름 <span class="unit">µm</span></label><input id="core" type="number" min="2" max="1000" step="1"></div>
 <div class="row"><label for="clad">광섬유 바깥지름 <span class="unit">µm</span></label><input id="clad" type="number" min="3" max="1200" step="1"></div>
-<div class="row"><label for="na">NA</label><input id="na" type="number" min="0.05" max="0.9" step="0.01"></div>
-<div class="row"><label for="fP">피치 <span class="unit">µm</span></label><input id="fP" type="number" min="3" max="2000" step="1"></div>
+<div class="row"><label for="na">NA</label><input id="na" type="number" min="0.05" max="0.6" step="0.01"></div>
+<div class="row"><label for="prof">굴절률 분포</label><select id="prof"><option value="SI">계단형 (step-index)</option><option value="GI">경사형 (graded-index)</option></select></div>
+<div class="row"><label for="fP">광섬유 피치 <span class="unit">µm</span></label><input id="fP" type="number" min="3" max="2000" step="1"></div>
 <div class="row"><label for="gap">LED–광섬유 간격 <span class="unit">µm</span></label><input id="gap" type="number" min="0" max="5000" step="1"></div>
 <div class="row"><label for="ng">간격 매질</label><select id="ng"><option value="1">공기 (n=1.00)</option><option value="1.46">굴절률 정합 젤 (n=1.46)</option></select></div>
-<div class="rng"><div class="top"><label for="mis">정렬 어긋남</label><output id="misV"></output></div><input id="mis" type="range" min="0" max="100" step="1"></div>
+<div class="rng"><div class="t"><label for="mis">LED–광섬유 정렬 어긋남</label><output id="misV"></output></div><input id="mis" type="range" min="0" max="100" step="1"></div>
 <div class="row"><label for="dir">어긋남 방향</label><select id="dir"><option value="x">x (배열 방향)</option><option value="y">y (배열과 수직)</option><option value="d">대각선</option></select></div>
-</fieldset>
-<fieldset><legend>3. 광섬유 길이와 출력</legend>
-<div class="row"><label for="L">광섬유 길이 <span class="unit">m</span></label><input id="L" type="number" min="0.001" max="1000" step="0.1"></div>
+<div class="row"><label for="L">광섬유 길이 <span class="unit">m</span></label><input id="L" type="number" min="0.01" max="1000" step="0.1"></div>
 <div class="row"><label for="a450">감쇠 @450 nm <span class="unit">dB/km</span></label><input id="a450" type="number" min="0" max="2000" step="1"></div>
-<div class="row"><label for="zOut">출력면 관측 거리 <span class="unit">µm</span></label><input id="zOut" type="number" min="0" max="100000" step="10"></div>
+<div class="sub">LED 구동 펄스</div>
+<div class="row"><label for="freq">펄스 주파수 <span class="unit">GHz</span></label><input id="freq" type="number" min="0.01" max="50" step="0.1"></div>
+<div class="row"><label for="duty">듀티 <span class="unit">%</span></label><input id="duty" type="number" min="5" max="95" step="1"></div>
+<div class="row"><label for="tr">상승 시간 (10–90%) <span class="unit">ps</span></label><input id="tr" type="number" min="0" max="100000" step="10"></div>
+<div class="row"><label for="tf">하강 시간 (90–10%) <span class="unit">ps</span></label><input id="tf" type="number" min="0" max="100000" step="10"></div>
+<div class="row"><label for="shape">파형 모양</label><select id="shape"><option value="exp">지수형 (RC, LED에 가까움)</option><option value="lin">선형 (사다리꼴)</option></select></div>
 </fieldset>
-<div class="btns"><button type="button" id="reset">처음 값으로</button><button type="button" id="copy">결과 복사</button><span id="copied" class="mute" role="status"></span></div>
+</div>
+<div class="kpis">
+<div class="kpi"><span>결합 효율 (NA 안)</span><b id="kEta">–</b></div>
+<div class="kpi"><span>입력 크로스토크 (옆 광섬유로)</span><b id="kXi">–</b></div>
+<div class="kpi main"><span>광섬유 출력 (LED 대비)</span><b id="kOut">–</b></div>
+<div class="kpi"><span>출력 퍼짐 FWHM / 95% 반각</span><b id="kAng">–</b></div>
+<div class="kpi"><span>출력 중심 / FWHM</span><b id="kSp">–</b></div>
+<div class="kpi"><span>도달 지연 (평균)</span><b id="kDel">–</b></div>
+<div class="kpi"><span>시간 퍼짐 RMS (모드 / 색)</span><b id="kDisp">–</b></div>
+</div>
+<div class="warn" id="w2"></div>
+<div class="two">
+<div class="card"><h3>위에서 본 LED–광섬유 정렬</h3>
+<div class="lg"><span><i style="background:var(--s1);border-radius:0"></i>LED 발광면</span><span><i style="background:var(--core)"></i>코어</span><span><i style="border:1.5px solid var(--mute)"></i>광섬유 바깥지름</span><span><i style="border:2px solid var(--s2)"></i>중앙 채널</span></div>
+<div class="fig flat" id="f2t"><svg id="g2t" role="img" aria-label="위에서 본 정렬"></svg></div></div>
+<div class="card"><h3>도달 파형 (중앙 채널, 2주기)</h3>
+<div class="lg"><span><i style="background:var(--s1)"></i>LED 구동 광출력</span><span><i style="background:var(--s2)"></i>광섬유 출력 (평균 세기 같게 맞춤)</span></div>
+<div class="fig s" id="f2w"><svg id="g2w" role="img" aria-label="입력과 출력 펄스 파형"></svg><div class="tip" id="t2w"></div></div></div>
+<div class="card"><h3>출력 스펙트럼 (파장 필터)</h3>
+<div class="lg"><span><i style="background:var(--s1)"></i>LED 발광</span><span><i style="background:var(--s2)"></i>광섬유 출력</span><button type="button" id="norm" aria-pressed="false" style="min-height:32px;padding:2px 10px">모양 비교(정규화)</button></div>
+<div class="fig s" id="f2s"><svg id="g2s" role="img" aria-label="입력과 출력 스펙트럼"></svg><div class="tip" id="t2s"></div></div></div>
+<div class="card"><h3>출력 각도 분포 (원거리장)</h3>
+<div class="lg"><span><i style="background:var(--s2)"></i>세기 (최대=1)</span><span><i style="border-top:2px dashed var(--mute);height:0;border-radius:0"></i>NA 한계</span></div>
+<div class="fig s" id="f2f"><svg id="g2f" role="img" aria-label="출력 각도별 세기"></svg><div class="tip" id="t2f"></div></div></div>
+</div>
+<div class="card" style="margin-top:16px"><h3>채널별 결합 효율</h3><div class="mute" id="chN" style="margin:-4px 0 8px"></div><div class="chgw"><div class="chg" id="chg"></div></div></div>
+</section>
+
+<section class="step" id="st3"><header><span class="n">3</span><h2>포토다이오드 어레이</h2><span class="mute">도달 광량, 광→전기 변환(QE), 옆 PD 크로스토크</span></header>
+<div class="top">
+<div class="card"><h3>LED + 광섬유 + PD (옆에서 본 모습)</h3>
+<div class="lg"><span><i class="lc"></i>빛</span><span><i style="background:var(--pd);border-radius:0"></i>PD 수광면</span><span><i style="border:2px solid var(--s2)"></i>중앙 채널 PD</span></div>
+<div class="fig" id="f3"><svg id="g3" role="img" aria-label="LED, 광섬유, 포토다이오드 모식도"></svg></div>
+<div class="mute" id="n3"></div></div>
+<fieldset><legend>PD 입력</legend>
+<div class="row"><label for="pdA">PD 수광면 한 변 (정사각형) <span class="unit">µm</span></label><input id="pdA" type="number" min="1" max="2000" step="1"></div>
+<div class="row"><label for="pdP">PD 피치 <span class="unit">µm</span></label><input id="pdP" type="number" min="2" max="3000" step="1"></div>
+<div class="row"><label for="pdZ">광섬유 끝–PD 거리 <span class="unit">µm</span></label><input id="pdZ" type="number" min="0" max="20000" step="1"></div>
+<div class="row"><label for="pdMis">PD 어레이 어긋남 (x) <span class="unit">µm</span></label><input id="pdMis" type="number" min="-1000" max="1000" step="1"></div>
+<div class="row"><label for="qe">양자 효율 QE <span class="unit">%</span></label><input id="qe" type="number" min="1" max="100" step="1"></div>
+<div class="unit" id="rInfo"></div>
+</fieldset>
+</div>
+<div class="kpis">
+<div class="kpi"><span>정렬된 PD 도달 광 (LED 대비)</span><b id="kPd">–</b></div>
+<div class="kpi main"><span>광 → 전기 (QE 반영, 전자/광자)</span><b id="kEl">–</b></div>
+<div class="kpi"><span>광전류 (LED 광출력 1 mW당)</span><b id="kI">–</b></div>
+<div class="kpi"><span>옆 PD 크로스토크 (가장 큰 것)</span><b id="kXt">–</b></div>
+<div class="kpi"><span>다른 PD 전체 합</span><b id="kXs">–</b></div>
+</div>
+<div class="warn" id="w3"></div>
+<div class="two">
+<div class="card"><h3>빛이 어디서 줄어드나 (중앙 LED → 정렬된 PD)</h3><div class="wf" id="wf"></div></div>
+<div class="card"><h3>중앙 LED 하나만 켰을 때 PD별 수광</h3>
+<div style="overflow-x:auto"><table><thead><tr><th>PD 위치</th><th class="num">LED 대비 광</th><th class="num">전기 (QE)</th><th class="num">정렬 PD 대비</th></tr></thead><tbody id="pdT"></tbody></table></div></div>
+<div class="card"><h3>위에서 본 PD 면과 빛 (PD 위치에서)</h3>
+<div class="lg"><span><i style="background:var(--pd);border-radius:0"></i>PD 수광면</span><span><i style="border:1.5px dashed var(--mute)"></i>광섬유 위치</span><span><i class="lc"></i>중앙 광섬유 빛 (95%)</span></div>
+<div class="fig flat" id="f3t"><svg id="g3t" role="img" aria-label="PD 면에서 본 빛"></svg></div></div>
+</div>
+</section>
 </form>
 
-<style>
-.res{display:grid;gap:18px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:10px}
-.kpi{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.kpi b{display:block;font-size:clamp(18px,4.8vw,24px);line-height:1.15;white-space:nowrap}
-.kpi span{font-size:13px;color:var(--mute)}
-.kpi.main{background:var(--slab);border-color:var(--slab);color:#101418;grid-column:span 2}
-.kpi.main b{font-size:clamp(40px,6vw,60px);letter-spacing:-.02em}
-.kpi.main span{color:#3a3320}
-.warn{color:var(--bad);font-size:14px;min-height:0}
-.card{border:1px solid var(--line);border-radius:10px;padding:14px}
-.fig{position:relative;min-height:240px}
-.fig>svg{position:absolute;inset:0;width:100%;height:100%}
-.fig.short{min-height:220px}
-.fig.flat{min-height:150px}
-#scF{min-height:280px}
-@media(max-width:600px){#scF{min-height:240px}}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
-@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
-.lg{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:-4px 0 6px}
-.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-svg text{font:13px Manrope,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
-.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:5px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:2}
-.wf{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) 5.2em;gap:6px 10px;align-items:center;font-size:14px}
-.wf .bar{height:14px;border-radius:0 4px 4px 0;background:var(--s1);min-width:2px}
-.wf .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.chgw{overflow-x:auto}
-.chg{display:grid;gap:6px}
-.chg div{border-radius:6px;padding:6px 4px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
-details{font-size:14px;color:var(--mute)}
-details li{margin:4px 0}
-</style>
-<section class="res" aria-live="polite">
-<div class="card"><h2>구성 모식도 (옆에서 본 모습)</h2>
-<div class="lg"><span><i id="lgLed"></i>LED 빛 (진한 부분 = 지향각 안, 옅은 부분 = 그 밖)</span><span><i style="background:var(--s2);opacity:.6"></i>광섬유에 들어가는 각도 (NA 안)</span><span><i style="background:var(--core)"></i>코어</span></div>
-<div class="fig" id="scF"><svg id="sc" role="img" aria-label="LED, 간격, 광섬유 어레이, 출력광 모식도"></svg></div>
-<div class="mute" id="scN" style="margin-top:6px"></div></div>
-<div class="kpis">
-<div class="kpi main"><span>출력 세기 (LED 발광 대비, 중앙 채널)</span><b id="kTot">–</b><span id="kTotS"></span></div>
-<div class="kpi"><span>결합 효율 (NA 안)</span><b id="kEta">–</b></div>
-<div class="kpi"><span>입력 크로스토크</span><b id="kXt">–</b></div>
-<div class="kpi"><span>출력 퍼짐 FWHM 전체각</span><b id="kFw">–</b></div>
-<div class="kpi"><span>95% 에너지 반각</span><b id="k95">–</b></div>
-<div class="kpi"><span>출력 중심 / FWHM</span><b id="kSp">–</b></div>
-</div>
-<div id="warn" class="warn"></div>
-<div class="card"><h2 id="tvT">위에서 본 정렬 상태</h2>
-<div class="lg"><span><i style="background:var(--s1);border-radius:0"></i>microLED 발광면 (정사각형)</span><span><i style="background:var(--core)"></i>광섬유 코어</span><span><i style="border:1.5px solid var(--mute)"></i>광섬유 바깥지름</span><span><i style="border:2px solid var(--s2)"></i>중앙 채널</span></div>
-<div class="fig" id="tvF"><svg id="tv" role="img" aria-label="LED 어레이와 광섬유 어레이 위에서 본 그림"></svg></div></div>
-<div class="two">
-<div class="card"><h2>출력 스펙트럼</h2>
-<div class="lg"><span><i style="background:var(--s1)"></i>LED 발광 (100%)</span><span><i style="background:var(--s2)"></i>광섬유 출력</span><button type="button" id="norm" aria-pressed="false" style="min-height:32px;padding:2px 10px">모양 비교(정규화)</button></div>
-<div class="fig short" id="spF"><svg id="sp" role="img" aria-label="입력과 출력 스펙트럼"></svg><div class="tip" id="spTip"></div></div></div>
-<div class="card"><h2>출력 각도 분포 (원거리장)</h2>
-<div class="lg"><span><i style="background:var(--s2)"></i>세기 (최대=1)</span><span><i style="border-top:2px dashed var(--mute);height:0;border-radius:0"></i>NA 한계</span></div>
-<div class="fig short" id="ffF"><svg id="ff" role="img" aria-label="출력 각도별 세기"></svg><div class="tip" id="ffTip"></div></div></div>
-</div>
-<div class="two">
-<div class="card"><h2>빛이 어디서 줄어드나 (중앙 채널)</h2><div class="wf" id="wf"></div></div>
-<div class="card"><h2>채널별 결합 효율</h2><div class="mute" id="chN" style="margin:-6px 0 8px"></div><div class="chgw"><div class="chg" id="chg"></div></div></div>
-</div>
 <details><summary>모델 가정과 한계</summary><ul>
-<li>LED는 한 변이 지정한 길이인 정사각형 발광면(배열 방향과 나란히 놓임) 위에서 고르게 빛나고, 각 점의 각도 분포는 cos<sup>m</sup>θ로 가정합니다. m과 지향각(세기가 절반이 되는 전체 각도 2θ½)은 m = ln0.5 / ln(cos θ½)로 서로 바뀝니다. m=1(램버시안)은 지향각 120°입니다. 채널당 수천~수만 개 광선을 고정 난수로 추적합니다.</li>
-<li>빛이 광섬유 코어 면에 닿고 n·sinθ ≤ NA이면 결합된 것으로 봅니다. NA를 넘는 빛은 클래딩으로 새어 손실로 처리합니다. 옆 광섬유 코어에 들어간 빛은 입력 크로스토크로 셉니다.</li>
-<li>입·출사면 반사 손실은 수직 입사 프레넬 식(코어 n=1.46)으로 계산합니다.</li>
-<li>감쇠는 450 nm 값을 기준으로 파장의 −4제곱(레일리 산란)에 비례한다고 가정합니다. 석영 멀티모드 광섬유는 청색에서 대략 20~40 dB/km입니다(제품 데이터시트로 바꿔 넣으세요).</li>
-<li>광섬유 NA 안(n·sinθ ≤ NA)으로 들어온 빛만 결합되고, 그 빛은 각도를 출력까지 그대로 보존한다고 가정합니다(모드 혼합 없음). 따라서 출력 각도는 LED 지향각과 광섬유 NA 중 좁은 쪽으로 정해지고, NA 각도를 넘지 않습니다. 석영 멀티모드 광섬유의 모드 혼합 길이는 보통 수백 m~km 단위라 10 m 정도에서는 섞임이 작기 때문입니다. 광섬유를 작은 반경으로 여러 번 감거나 강하게 누르면 섞임이 커져 출력이 이 계산과 달라질 수 있습니다.</li>
-<li>렌즈, LED 칩 내부 광추출, 광섬유 끝면 각도·연마 품질, 색분산과 모드 분산은 아직 넣지 않았습니다.</li>
+<li>LED는 한 변이 정해진 정사각형 발광면에서 고르게 빛나고, 각 점의 각도 분포는 cos<sup>m</sup>θ입니다. m은 지향각(세기 절반 전체각 2θ½)에서 m = ln0.5 / ln(cos θ½)로 자동 계산됩니다.</li>
+<li>광섬유 NA 안(n·sinθ ≤ NA)으로 코어에 들어온 빛만 결합되고, 광섬유는 그 각도를 출력까지 보존합니다(모드 혼합 무시: 석영 멀티모드 광섬유의 혼합 길이는 수백 m~km). 강하게 감거나 굽히면 출력 퍼짐이 달라질 수 있습니다.</li>
+<li>출력광은 코어 끝면 위 아무 점에서나 고르게 나오고, 결합될 때의 각도로 PD까지 직진합니다. PD는 정사각형 수광면에 닿은 빛만 받습니다.</li>
+<li>감쇠는 450 nm 값 기준으로 파장의 −4제곱(레일리 산란)에 비례한다고 가정합니다. 반사 손실은 입·출사면 수직 프레넬 식(코어 n≈1.46)입니다. PD 표면 반사는 QE에 포함된 것으로 봅니다.</li>
+<li>색분산은 석영 Sellmeier 식의 군굴절률로, 모드분산은 광선 경로 길이 차이로 계산합니다. 경사형 광섬유는 계단형 지연에 Δ/8을 곱한 이상적 근사라 실제보다 작게 나올 수 있습니다.</li>
+<li>파형은 평균 세기를 입력과 같게 맞춰 모양만 비교합니다. 절대 세기는 결과 카드의 비율을 쓰세요. PD 대역폭, 잡음, 렌즈, 끝면 품질은 넣지 않았습니다.</li>
 </ul></details>
-</section>
-</div>
 </div>
 <script>
 {
 const $=id=>document.getElementById(id);
-const IDS=['ledD','ledP','lay','nCh','lc','fw','vang','core','clad','na','fP','gap','ng','mis','dir','L','a450','zOut'];
-const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,vang:120,core:50,clad:55,na:0.22,fP:65,gap:20,ng:'1',mis:0,dir:'x',L:10,a450:30,zOut:100};
-const PRE={base:{},mis:{mis:50},big:{ledD:40},mm2d:{lay:'2D',nCh:6}};
-const NCORE=1.46;
-const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180)),vangOf=m=>2*Math.acos(.5**(1/m))*180/Math.PI;
+const IDS=['ledD','ledP','lay','nCh','lc','fw','vang','core','clad','na','prof','fP','gap','ng','mis','dir','L','a450','freq','duty','tr','tf','shape','pdA','pdP','pdZ','pdMis','qe'];
+const BASE={ledD:10,ledP:65,lay:'1D',nCh:8,lc:450,fw:25,vang:120,core:50,clad:55,na:0.22,prof:'SI',fP:65,gap:20,ng:'1',mis:0,dir:'x',L:10,a450:30,freq:1,duty:50,tr:100,tf:300,shape:'exp',pdA:50,pdP:65,pdZ:30,pdMis:0,qe:70};
+const PRE={base:{},mis:{mis:50},far:{pdZ:150},fast:{freq:5,tr:50,tf:100},mm2d:{lay:'2D',nCh:6}};
+const NC=1.46,CL=0.299792458;
 let norm=false,last=null;
-function setVals(o){for(const k of IDS)$(k).value=o[k];}
-function load(){let s=null;try{s=JSON.parse(localStorage.getItem('fibcalc')||'null')}catch(e){}setVals(Object.assign({},BASE,s||{}));}
-function save(p){try{localStorage.setItem('fibcalc',JSON.stringify(p))}catch(e){}}
-function rd(){const p={};for(const k of IDS){const e=$(k);if(e.tagName==='SELECT'){p[k]=e.value;continue}let v=parseFloat(e.value);const mn=+e.min,mx=+e.max;if(!isFinite(v))v=BASE[k];v=Math.min(mx,Math.max(mn,v));p[k]=v}p.nCh=Math.round(p.nCh);p.ngN=+p.ng;p.lm=mOf(p.vang);return p}
+const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180));
+function setVals(o){for(const k of IDS)$(k).value=o[k]}
+function load(){let s=null;try{s=JSON.parse(localStorage.getItem('fibcalc2')||'null')}catch(e){}setVals(Object.assign({},BASE,s||{}))}
+function rd(){const p={};for(const k of IDS){const e=$(k);if(e.tagName==='SELECT'){p[k]=e.value;continue}let v=parseFloat(e.value);if(!isFinite(v))v=BASE[k];p[k]=Math.min(+e.max,Math.max(+e.min,v))}p.nCh=Math.round(p.nCh);p.ngN=+p.ng;p.lm=mOf(p.vang);return p}
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function offs(p){const o=p.mis/100*p.fP/2;return p.dir==='x'?[o,0]:p.dir==='y'?[0,o]:[o,o]}
+function lcol(l){let r=0,g=0,b=0;if(l<440){r=(440-l)/60;b=1}else if(l<490){g=(l-440)/50;b=1}else if(l<510){g=1;b=(510-l)/20}else{r=(l-510)/70;g=1}const c=x=>Math.round(255*Math.min(1,Math.max(0,x)));return`rgb(${c(r)},${c(g)},${c(b)})`}
+const pct=x=>x>=.1?(x*100).toFixed(1)+'%':x>=.001?(x*100).toFixed(2)+'%':x>0?(x*100).toExponential(1)+'%':'0%';
+const dB=x=>x>0?(10*Math.log10(x)).toFixed(1)+' dB':'−∞ dB';
 function simulate(p){
- const two=p.lay==='2D',nx=p.nCh,ny=two?p.nCh:1,cx=(nx-1)/2,cy=(ny-1)/2,rL=p.ledD/2,rc=p.core/2,rc2=rc*rc;
- const [ox,oy]=offs(p),per=Math.max(4000,Math.floor(260000/(nx*ny))),R=rng(20261206),ex=1/(p.lm+1);
- const ci=Math.floor(cx),cj=Math.floor(cy),chans=[],us=[];
+ const two=p.lay==='2D',nx=p.nCh,ny=two?p.nCh:1,cx=(nx-1)/2,cy=(ny-1)/2,rc2=(p.core/2)**2;
+ const [ox,oy]=offs(p),per=Math.max(4000,Math.floor(240000/(nx*ny))),R=rng(20261206),ex=1/(p.lm+1);
+ const ci=Math.floor(cx),cj=Math.floor(cy),chans=[],cr=[];let nrC=per;
  for(let iy=0;iy<ny;iy++)for(let ix=0;ix<nx;ix++){
-  const lx=(ix-cx)*p.ledP+ox,ly=(iy-cy)*p.ledP+oy;let own=0,nb=0,hit=0;const isC=ix===ci&&iy===cj;
-  const nr=isC?Math.max(per,160000):per;
+  const lx=(ix-cx)*p.ledP+ox,ly=(iy-cy)*p.ledP+oy,isC=ix===ci&&iy===cj,nr=isC?Math.max(per,160000):per;let own=0,nb=0,hit=0;if(isC)nrC=nr;
   for(let r=0;r<nr;r++){
-   const sx0=(R()-.5)*p.ledD,sy0=(R()-.5)*p.ledD;
-   const c=R()**ex,s=Math.sqrt(1-c*c),ps=6.283185307*R(),t=c>1e-9?p.gap*s/c:1e9;
-   const x=lx+sx0+t*Math.cos(ps),y=ly+sy0+t*Math.sin(ps);
-   const jx=Math.round(x/p.fP+cx),jy=two?Math.round(y/p.fP+cy):0;
+   const sx=(R()-.5)*p.ledD,sy=(R()-.5)*p.ledD,c=R()**ex,s=Math.sqrt(1-c*c),ps=6.283185307*R(),t=c>1e-9?p.gap*s/c:1e9;
+   const x=lx+sx+t*Math.cos(ps),y=ly+sy+t*Math.sin(ps),jx=Math.round(x/p.fP+cx),jy=two?Math.round(y/p.fP+cy):0;
    if(jx<0||jx>=nx||jy<0||jy>=ny)continue;
    const dx=x-(jx-cx)*p.fP,dy=y-(jy-cy)*p.fP;if(dx*dx+dy*dy>rc2)continue;
    const u=p.ngN*s,me=jx===ix&&jy===iy;if(me)hit++;if(u>p.na)continue;
-   if(me){own++;if(isC)us.push(u)}else nb++;
+   if(me)own++;else nb++;if(isC)cr.push([jx,jy,u]);
   }
   chans.push({ix,iy,own:own/nr,nb:nb/nr,hit:hit/nr,c:isC});
  }
- return{chans,us,per,nx,ny};
+ return{chans,cr,nrC,nx,ny,cx,cy,ci,cj,two};
 }
-function farfield(p,us){
- const v=us;
- const B=48,w2=p.na*p.na,dw=w2/B,h=new Array(B).fill(0);for(const u of v)h[Math.min(B-1,Math.floor(u*u/dw))]++;
- let I=h.map((n,b)=>n*Math.sqrt(1-(b+.5)*dw));
- I=I.map((x,b)=>(x*2+(I[b-1]??x)+(I[b+1]??x))/4);
- const mx=Math.max(...I,1e-12);I=I.map(x=>x/mx);
- const th=I.map((_,b)=>Math.asin(Math.sqrt((b+.5)*dw))*180/Math.PI);
+function farfield(p,sim){
+ const v=sim.cr.filter(r=>r[0]===sim.ci&&r[1]===sim.cj).map(r=>r[2]);
+ const B=48,dw=p.na*p.na/B,h=new Array(B).fill(0);for(const u of v)h[Math.min(B-1,Math.floor(u*u/dw))]++;
+ let I=h.map((n,b)=>n*Math.sqrt(1-(b+.5)*dw));I=I.map((x,b)=>(x*2+(I[b-1]??x)+(I[b+1]??x))/4);
+ const mx=Math.max(...I,1e-12);I=I.map(x=>x/mx);const th=I.map((_,b)=>Math.asin(Math.sqrt((b+.5)*dw))*180/Math.PI);
  let hh=0;for(let b=B-1;b>=0;b--)if(I[b]>=.5){hh=b<B-1?th[b]+(th[b+1]-th[b])*(I[b]-.5)/Math.max(1e-9,I[b]-I[b+1]):th[b];break}
  const s=v.slice().sort((a,b)=>a-b),u95=s.length?s[Math.floor(.95*(s.length-1))]:0;
- return{I,th,fwhm:2*hh,t95:Math.asin(u95)*180/Math.PI,n:v.length,thNA:Math.asin(p.na)*180/Math.PI};
+ return{v,I,th,fwhm:2*hh,t95:Math.asin(u95)*180/Math.PI,n:v.length,thNA:Math.asin(p.na)*180/Math.PI};
 }
 function spectrum(p){
- const sg=p.fw/2.3548,l0=p.lc-3.2*p.fw,l1=p.lc+3.2*p.fw,n=241,L=[],S0=[],T=[];
- for(let i=0;i<n;i++){const l=l0+(l1-l0)*i/(n-1);L.push(l);S0.push(Math.exp(-((l-p.lc)**2)/(2*sg*sg)));T.push(10**(-p.a450*(450/l)**4*p.L/1000/10))}
- const S1=S0.map((s,i)=>s*T[i]),sum0=S0.reduce((a,b)=>a+b),sum1=S1.reduce((a,b)=>a+b);
- const cen=S1.reduce((a,s,i)=>a+s*L[i],0)/sum1,m=Math.max(...S1);let lo=L[0],hi=L[n-1];
+ const sg=p.fw/2.3548,l0=p.lc-3.2*p.fw,l1=p.lc+3.2*p.fw,n=241,L=[],S0=[],S1=[];
+ for(let i=0;i<n;i++){const l=l0+(l1-l0)*i/(n-1),s0=Math.exp(-((l-p.lc)**2)/(2*sg*sg));L.push(l);S0.push(s0);S1.push(s0*10**(-p.a450*(450/l)**4*p.L/1000/10))}
+ const a=S0.reduce((x,y)=>x+y),b=S1.reduce((x,y)=>x+y),cen=S1.reduce((x,s,i)=>x+s*L[i],0)/b,m=Math.max(...S1);let lo=L[0],hi=L[n-1];
  for(let i=1;i<n;i++){if(S1[i-1]<m/2&&S1[i]>=m/2)lo=L[i-1]+(L[i]-L[i-1])*(m/2-S1[i-1])/(S1[i]-S1[i-1]);if(S1[i-1]>=m/2&&S1[i]<m/2)hi=L[i-1]+(L[i]-L[i-1])*(S1[i-1]-m/2)/(S1[i-1]-S1[i])}
- return{L,S0,S1,Tw:sum1/sum0,cen,fw:hi-lo};
+ return{L,S0,S1,Tw:b/a,cen,fw:hi-lo};
 }
-const pct=x=>x>=.1?(x*100).toFixed(1)+'%':x>=.001?(x*100).toFixed(2)+'%':x>0?(x*100).toExponential(1)+'%':'0%';
+const nS=l=>{const x=l*l;return Math.sqrt(1+.6961663*x/(x-.0684043**2)+.4079426*x/(x-.1162414**2)+.8974794*x/(x-9.896161**2))};
+const ngS=l=>nS(l)-l*(nS(l+1e-4)-nS(l-1e-4))/2e-4;
+function drive(p,N){const T0=1/p.freq,dt=T0/N,on=p.duty/100*T0,tr=p.tr/1000,tf=p.tf/1000,o=[];let x=0;
+ for(let c=0;c<4;c++)for(let i=0;i<N;i++){const g=i*dt<on?1:0;
+  if(p.shape==='exp'){const ta=(g>x?tr:tf)/2.197;x+=(g-x)*(ta>1e-9?1-Math.exp(-dt/ta):1)}else{const sl=g>x?(tr>0?dt/(tr/.8):1):(tf>0?dt/(tf/.8):1);x=g>x?Math.min(g,x+sl):Math.max(g,x-sl)}
+  if(c===3)o.push(x)}return o}
+function pulse(p,ff,sp){
+ const lc=p.lc/1000,n1=nS(lc),g0=ngS(lc),tau0=p.L*g0/CL,D=p.na**2/(2*n1*n1);
+ const dm=ff.v.map(u=>{const s=u/n1;let d=p.L*g0/CL*(1/Math.sqrt(1-s*s)-1);return p.prof==='GI'?d*D/8:d});
+ const dc=sp.L.map(l=>p.L*(ngS(l/1000)-g0)/CL),wc=sp.S1;
+ const mm=dm.length?Math.min(...dm):0,cm=Math.min(...dc);
+ const mean=(a,w)=>{let s=0,t=0;a.forEach((v,i)=>{const q=w?w[i]:1;s+=v*q;t+=q});return s/(t||1)};
+ const mdm=mean(dm),sdm=Math.sqrt(mean(dm.map(v=>(v-mdm)**2))),mdc=mean(dc,wc),sdc=Math.sqrt(mean(dc.map(v=>(v-mdc)**2),wc));
+ const N=512,T0=1/p.freq,dt=T0/N,hm=new Array(N).fill(0),hc=new Array(N).fill(0),md=x=>((Math.floor(x/dt)%N)+N)%N;
+ for(const d of dm)hm[md(d-mm)]++;dc.forEach((d,i)=>hc[md(d-cm)]+=wc[i]);
+ if(!dm.length)hm[0]=1;
+ const h=new Array(N).fill(0);for(let a=0;a<N;a++)if(hm[a])for(let b=0;b<N;b++)if(hc[b])h[(a+b)%N]+=hm[a]*hc[b];
+ const hs=h.reduce((x,y)=>x+y);for(let i=0;i<N;i++)h[i]/=hs;
+ const x=drive(p,N),y=new Array(N).fill(0);for(let k=0;k<N;k++)if(h[k]>1e-9)for(let i=0;i<N;i++)y[(i+k)%N]+=h[k]*x[i];
+ const md2=a=>{const M=Math.max(...a),m=Math.min(...a);return M+m>0?(M-m)/(M+m):0};
+ const sig=Math.hypot(sdm,sdc);
+ return{tau0:tau0+mdm+mdc,sdm,sdc,sig,bw:sig>1e-7?0.187/sig:Infinity,spread:dm.length?Math.max(...dm)-mm:0,x,y,T0,N,mx:md2(x),my:md2(y)};
+}
+function pdTrace(p,sim,ff){
+ const {nx,ny,cx,cy,cr,nrC,two}=sim,K=4,R=rng(99),pw=new Array(nx*ny).fill(0),rc=p.core/2,h=p.pdA/2;
+ for(const [jx,jy,u] of cr){const fx=(jx-cx)*p.fP,fy=(jy-cy)*p.fP,t=u/Math.sqrt(1-u*u)*p.pdZ;
+  for(let k=0;k<K;k++){const r=rc*Math.sqrt(R()),a=6.283185307*R(),b=6.283185307*R();
+   const x=fx+r*Math.cos(a)+t*Math.cos(b),y=fy+r*Math.sin(a)+t*Math.sin(b);
+   const kx=Math.round((x-p.pdMis)/p.pdP+cx),ky=two?Math.round(y/p.pdP+cy):0;if(kx<0||kx>=nx||ky<0||ky>=ny)continue;
+   if(Math.abs(x-((kx-cx)*p.pdP+p.pdMis))<=h&&Math.abs(y-(ky-cy)*p.pdP)<=h)pw[ky*nx+kx]+=1/K}}
+ return pw.map(v=>v/nrC);
+}
 function compute(){
- const p=rd();save(Object.fromEntries(IDS.map(k=>[k,$(k).value])));
- const sim=simulate(p),C=sim.chans.find(c=>c.c),ff=farfield(p,sim.us),sp=spectrum(p);
- const Tin=1-((NCORE-p.ngN)/(NCORE+p.ngN))**2,Tout=1-((NCORE-1)/(NCORE+1))**2,tot=C.own*Tin*sp.Tw*Tout;
- last={p,sim,C,ff,sp,Tin,Tout,tot};
- $('mInfo').textContent=`→ 방사 패턴 cos^m θ, m = ${p.lm.toFixed(2)} (자동 계산, ${Math.abs(p.lm-1)<.05?'램버시안':p.lm>1?'램버시안보다 앞으로 모임':'램버시안보다 넓게 퍼짐'})`;
+ const p=rd();try{localStorage.setItem('fibcalc2',JSON.stringify(Object.fromEntries(IDS.map(k=>[k,$(k).value]))))}catch(e){}
+ const sim=simulate(p),C=sim.chans.find(c=>c.c),ff=farfield(p,sim),sp=spectrum(p),pl=pulse(p,ff,sp);
+ const Tin=1-((NC-p.ngN)/(NC+p.ngN))**2,Tout=1-((NC-1)/(NC+1))**2,T=Tin*sp.Tw*Tout,out=C.own*T;
+ const pw=pdTrace(p,sim,ff).map(v=>v*T),ic=sim.cj*sim.nx+sim.ci,pd=pw[ic],qe=p.qe/100,Rr=qe*p.lc/1239.84;
+ let xt=0,xs=0;pw.forEach((v,i)=>{if(i!==ic){xs+=v;if(v>xt)xt=v}});
+ const D95=p.core+2*p.pdZ*Math.tan(ff.t95*Math.PI/180);
+ last={p,sim,C,ff,sp,pl,Tin,Tout,T,out,pw,ic,pd,qe,Rr,xt,xs,D95};
  const [ox,oy]=offs(p);$('misV').textContent=p.mis+'% · '+Math.hypot(ox,oy).toFixed(1)+' µm';
- $('kTot').textContent=pct(tot);$('kTotS').textContent=tot>0?(10*Math.log10(tot)).toFixed(1)+' dB':'';
- $('kEta').textContent=pct(C.own);
- $('kXt').textContent=C.nb>0&&C.own>0?(10*Math.log10(C.nb/C.own)).toFixed(1)+' dB':C.nb>0?'자기 채널 0':'없음';
- $('kFw').textContent=ff.n?ff.fwhm.toFixed(1)+'°':'–';$('k95').textContent=ff.n?ff.t95.toFixed(1)+'°':'–';
- $('kSp').textContent=sp.cen.toFixed(1)+' / '+sp.fw.toFixed(1)+' nm';
- const w=[];if(p.core>=p.clad)w.push('코어가 광섬유 바깥지름보다 크거나 같습니다.');if(p.clad>p.fP)w.push('광섬유 피치가 바깥지름보다 작아 광섬유끼리 겹칩니다.');if(p.ledD>p.ledP)w.push('LED 피치가 발광 지름보다 작습니다.');if(p.ledP!==p.fP)w.push('LED 피치와 광섬유 피치가 달라 가장자리 채널일수록 정렬이 틀어집니다.');
- const D=p.core+2*p.zOut*Math.tan(ff.t95*Math.PI/180);w.push(`출력면에서 ${p.zOut} µm 거리의 빛 지름(95%) 약 ${D.toFixed(0)} µm: `+(D>p.fP?'옆 채널 위치와 겹칩니다.':'옆 채널과 겹치지 않습니다.'));
- $('warn').innerHTML=w.map((s,i)=>`<div style="color:${i===w.length-1&&D<=p.fP?'var(--ok)':'var(--bad)'}">${s}</div>`).join('');
- const rows=[['LED 발광',1],['코어 면에 도달',C.hit],['NA 안으로 결합',C.own],['입사면 반사 후',C.own*Tin],[`감쇠 후 (${p.L} m)`,C.own*Tin*sp.Tw],['출사면 반사 후 = 출력',tot]];
- $('wf').innerHTML=rows.map(([k,v])=>`<span>${k}</span><div class="bar" style="width:${Math.max(.4,v*100)}%"></div><span class="v">${pct(v)}</span>`).join('');
+ $('mInfo').textContent=`→ 방사 패턴 cos^m θ, m = ${p.lm.toFixed(2)} (자동 계산${Math.abs(p.lm-1)<.05?', 램버시안':''})`;
+ $('rInfo').textContent=`→ 응답도 R = QE × λ / 1240 = ${Rr.toFixed(3)} A/W (${p.lc} nm)`;
+ document.querySelectorAll('.lc').forEach(e=>e.style.background=lcol(p.lc));
+ $('kEta').textContent=pct(C.own);$('kXi').textContent=C.nb>0&&C.own>0?dB(C.nb/C.own):'없음';
+ $('kOut').textContent=pct(out);$('kAng').textContent=ff.n?`${ff.fwhm.toFixed(1)}° / ${ff.t95.toFixed(1)}°`:'–';
+ $('kSp').textContent=`${sp.cen.toFixed(1)} / ${sp.fw.toFixed(1)} nm`;$('kDel').textContent=pl.tau0.toFixed(2)+' ns';
+ $('kDisp').textContent=`${(pl.sdm*1000).toFixed(1)} / ${(pl.sdc*1000).toFixed(1)} ps`;
+ const w2=[];if(p.core>=p.clad)w2.push('코어가 광섬유 바깥지름보다 크거나 같습니다.');if(p.clad>p.fP)w2.push('광섬유 피치가 바깥지름보다 작아 광섬유끼리 겹칩니다.');if(p.ledD>p.ledP)w2.push('LED 피치가 발광면보다 작습니다.');if(p.ledP!==p.fP)w2.push('LED 피치와 광섬유 피치가 달라 가장자리 채널일수록 정렬이 틀어집니다.');
+ if(p.freq>pl.bw*0.7)w2.push(`펄스 주파수 ${p.freq} GHz가 광섬유 대역폭(약 ${pl.bw.toFixed(2)} GHz)에 가까워 파형이 크게 뭉개집니다.`);
+ if((p.tr+p.tf)/1000>1/p.freq*0.8)w2.push('상승·하강 시간이 펄스 주기에 비해 길어 LED 출력이 0과 1 사이를 다 오가지 못합니다.');
+ $('w2').innerHTML=w2.map(s=>`<div style="color:var(--bad)">${s}</div>`).join('');
  const mx=Math.max(...sim.chans.map(c=>c.own),1e-9);
- $('chN').textContent=`${sim.nx}×${sim.ny} 채널 · 최소 ${pct(Math.min(...sim.chans.map(c=>c.own)))} · 최대 ${pct(mx)} · 채널당 광선 ${sim.per.toLocaleString()}개`;
+ $('chN').textContent=`${sim.nx}×${sim.ny} 채널 · 최소 ${pct(Math.min(...sim.chans.map(c=>c.own)))} · 최대 ${pct(mx)} (채널 간 ±0.1%p는 계산 통계 오차)`;
  $('chg').style.gridTemplateColumns=`repeat(${sim.nx},minmax(62px,1fr))`;
- $('chg').innerHTML=sim.chans.map(c=>{const a=c.own/mx;return`<div title="채널 (${c.ix+1},${c.iy+1})" style="background:color-mix(in srgb,var(--s1) ${Math.round(a*85+5)}%,var(--bg));color:${a>.55?'#fff':'var(--ink)'};${c.c?'outline:2px solid var(--s2)':''}">${pct(c.own)}</div>`}).join('');
- $('tvF').classList.toggle('flat',p.lay!=='2D');
+ $('chg').innerHTML=sim.chans.map(c=>{const a=c.own/mx;return`<div style="background:color-mix(in srgb,var(--s1) ${Math.round(a*85+5)}%,var(--bg));color:${a>.55?'#fff':'var(--ink)'};${c.c?'outline:2px solid var(--s2)':''}">${pct(c.own)}</div>`}).join('');
+ $('kPd').textContent=pct(pd);$('kEl').textContent=pct(pd*qe);$('kI').textContent=(1e-3*pd*Rr*1e6).toFixed(2)+' µA';
+ $('kXt').textContent=pd>0?dB(xt/pd):'–';$('kXs').textContent=pd>0?dB(xs/pd)+' ('+pct(xs)+')':'–';
+ $('sTot').textContent=pct(pd*qe);$('sXt').textContent=pd>0?dB(xt/pd):'–';$('sBw').textContent=isFinite(pl.bw)?(pl.bw>=100?'> 100 GHz':pl.bw.toFixed(2)+' GHz'):'> 100 GHz';$('sMd').textContent=(pl.my*100).toFixed(0)+'% (입력 '+(pl.mx*100).toFixed(0)+'%)';
+ const w3=[];if(p.pdA>p.pdP)w3.push('PD 피치가 수광면보다 작아 PD끼리 겹칩니다.');if(p.pdP!==p.fP)w3.push('PD 피치와 광섬유 피치가 달라 가장자리 채널일수록 PD 정렬이 틀어집니다.');
+ w3.push(`PD 위치(${p.pdZ} µm)에서 중앙 광섬유 빛 지름(95%) 약 ${D95.toFixed(0)} µm, PD 수광면 ${p.pdA} µm`+(D95>p.pdA?': 빛이 PD보다 커서 일부가 밖으로 샙니다.':': PD 안에 대부분 들어갑니다.'));
+ $('w3').innerHTML=w3.map((s,i)=>`<div style="color:${i===w3.length-1&&D95<=p.pdA?'var(--ok)':'var(--bad)'}">${s}</div>`).join('');
+ const rows=[['LED 발광',1],['광섬유 결합 (NA 안)',C.own],['입사면 반사 후',C.own*Tin],[`감쇠 후 (${p.L} m)`,C.own*Tin*sp.Tw],['출사면 반사 후',out],['정렬된 PD 도달',pd],['전기로 변환 (QE)',pd*qe]];
+ $('wf').innerHTML=rows.map(([k,v])=>`<span>${k}</span><div class="bar" style="width:${Math.max(.4,v*100)}%"></div><span class="v">${pct(v)}</span>`).join('');
+ const lst=[];for(const [dx,dy,name] of [[0,0,'정렬된 PD'],[-1,0,'왼쪽 1번째'],[1,0,'오른쪽 1번째'],[-2,0,'왼쪽 2번째'],[2,0,'오른쪽 2번째'],[0,-1,'위 1번째'],[0,1,'아래 1번째'],[-1,-1,'대각선 1번째']]){const kx=sim.ci+dx,ky=sim.cj+dy;if(kx<0||kx>=sim.nx||ky<0||ky>=sim.ny)continue;const v=pw[ky*sim.nx+kx];lst.push(`<tr><td>${name}</td><td class="num">${pct(v)}</td><td class="num">${pct(v*qe)}</td><td class="num">${dx||dy?(pd>0?dB(v/pd):'–'):'기준'}</td></tr>`)}
+ $('pdT').innerHTML=lst.join('');
+ ['f2t','f3t'].forEach(i=>$(i).classList.toggle('flat',p.lay!=='2D'));
  drawAll();
 }
-function drawTop(){
- const s=$('tv');if(!last)return;const {p,sim}=last,W=s.clientWidth,H=s.clientHeight,[ox,oy]=offs(p);
- const sx=(sim.nx-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+20,sy=(sim.ny-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(oy)+20;
- const k=Math.min((W-20)/sx,(H-44)/sy),X=x=>W/2+x*k,Y=y=>(H-30)/2+y*k,cx=(sim.nx-1)/2,cy=(sim.ny-1)/2;let g='';
- for(const c of sim.chans){const fx=(c.ix-cx)*p.fP,fy=(c.iy-cy)*p.fP;g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.clad/2*k}" fill="none" stroke="var(--mute)" stroke-width="1.2"/><circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.core/2*k}" fill="var(--core)" fill-opacity=".55"/>`}
- for(const c of sim.chans){const lx=(c.ix-cx)*p.ledP+ox,ly=(c.iy-cy)*p.ledP+oy;{const h=Math.max(1.2,p.ledD/2*k);g+=`<rect x="${X(lx)-h}" y="${Y(ly)-h}" width="${2*h}" height="${2*h}" fill="var(--s1)" fill-opacity=".85"/>`}if(c.c)g+=`<circle cx="${X((c.ix-cx)*p.fP)}" cy="${Y((c.iy-cy)*p.fP)}" r="${p.clad/2*k+4}" fill="none" stroke="var(--s2)" stroke-width="2"/>`}
- const bar=p.fP*k;g+=`<line x1="12" x2="${12+bar}" y1="${H-14}" y2="${H-14}" stroke="var(--ink)" stroke-width="2"/><text x="${18+bar}" y="${H-10}">${p.fP} µm</text>`;
- s.innerHTML=g;
+const W_=s=>[s.clientWidth,s.clientHeight];
+const T_=(x,y,t,a)=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${t}</text>`;
+function drawScheme(id,stage){
+ const s=$(id);if(!last)return;const {p,ff,sim,D95}=last,[W,H]=W_(s),nar=W<560,lc=lcol(p.lc);
+ const top=40,bot=H-48,bH=bot-top,yc=top+bH/2,x0=16,xL=x0+16,N=p.nCh,cx=(N-1)/2,ci=Math.floor(cx),[ox]=offs(p),js=[];
+ for(let j=-2;j<=2;j++){const ix=ci+j;if(ix>=0&&ix<N)js.push(ix)}
+ const xa=stage===1?Math.min(W*.5,xL+(bH/2)/Math.tan(Math.min(Math.max(p.vang/2,12),80)*Math.PI/180)+70):W*(nar?.48:stage===3?.4:.44),xb=xa+(nar?36:56),jo=js.filter(i=>Math.abs(i-ci)<=1);
+ const sy=(js.length-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+10;
+ let k=bH/sy;if(stage>1&&p.gap*k>xa-60-xL)k=(xa-60-xL)/Math.max(p.gap,1e-6);
+ const Y=y=>yc+y*k,xF=xL+p.gap*k,fy=ix=>(ix-cx)*p.fP-(ci-cx)*p.fP,ly=ix=>(ix-cx)*p.ledP+ox-(ci-cx)*p.fP;
+ let g='';const th=p.vang/2*Math.PI/180,ta=Math.asin(Math.min(1,p.na/p.ngN));
+ if(stage>1&&p.ngN>1)g+=`<rect x="${xL}" y="${top}" width="${xF-xL}" height="${bH}" fill="var(--s1)" fill-opacity=".08"/>`;
+ g+=`<rect x="${x0}" y="${top}" width="${xL-x0-2}" height="${bH}" rx="3" fill="var(--panel)" stroke="var(--line)"/>`;
+ const reach=stage===1?xa-xL:Math.max(xF-xL,40),lim=bH/2-2;
+ const fan=(yy,a,op)=>{const dx=Math.min(reach,lim/Math.max(Math.tan(a),1e-6)),dy=Math.min(lim,dx*Math.tan(a));return`<polygon points="${xL},${Y(yy)} ${xL+dx},${Y(yy)-dy} ${xL+dx},${Y(yy)+dy}" fill="${lc}" fill-opacity="${op}"/>`};
+ for(const ix of js){const c=ix===ci;if(stage===1||c)g+=fan(ly(ix),80*Math.PI/180,c?.07:.03)+fan(ly(ix),th,c?.24:.1)}
+ if(stage>1&&p.gap>0){const yl=ly(ci),h=p.ledD/2*k,e=p.gap*k*Math.tan(ta);g+=`<polygon points="${xL},${Y(yl)-h} ${xF},${Y(yl)-h-e} ${xF},${Y(yl)+h+e} ${xL},${Y(yl)+h}" fill="var(--s2)" fill-opacity=".55"/>`}
+ if(stage>1)for(const ix of js){const c=Y(fy(ix)),hc=p.clad/2*k,hr=p.core/2*k,cc=ix===ci;g+=`<rect x="${xF}" y="${c-hc}" width="${xa-xF}" height="${2*hc}" fill="var(--panel)" stroke="${cc?'var(--s2)':'var(--mute)'}" stroke-width="${cc?1.6:.8}"/><rect x="${xF}" y="${c-hr}" width="${xa-xF}" height="${2*hr}" fill="var(--core)" fill-opacity=".6"/>`}
+ for(const ix of js){const h=Math.max(1.5,p.ledD/2*k);g+=`<rect x="${xL-4}" y="${Y(ly(ix))-h}" width="5" height="${2*h}" rx="1" fill="${lc}"/>`}
+ if(stage===1){const y1=Y(ly(ci)),y2=Y(ly(Math.min(ci+1,N-1)));if(y2>y1+12)g+=`<line x1="${xL+10}" x2="${xL+10}" y1="${y1}" y2="${y2}" stroke="var(--ink)"/>`+T_(xL+16,(y1+y2)/2+4,`피치 ${p.ledP} µm`);
+  const r=Math.min(reach,90);g+=`<line x1="${xL}" y1="${Y(ly(ci))}" x2="${xL+r*Math.cos(th)}" y2="${Y(ly(ci))-r*Math.sin(th)}" stroke="${lc}" stroke-width="1.4"/><line x1="${xL}" y1="${Y(ly(ci))}" x2="${xL+r*Math.cos(th)}" y2="${Y(ly(ci))+r*Math.sin(th)}" stroke="${lc}" stroke-width="1.4"/>`;
+  const Rr=Math.max(40,Math.min(W-16-xa-30,bH-8)),px0=xa+Math.max(14,(W-16-xa-Rr)/2),lobe=(m)=>{let d='';for(let a=-90;a<=90;a+=2){const t=a*Math.PI/180,r=Rr*Math.cos(t)**m;d+=(a===-90?'M':'L')+(px0+r*Math.cos(t)).toFixed(1)+' '+(yc-r*Math.sin(t)).toFixed(1)}return d};
+  g+=`<line x1="${px0}" x2="${px0}" y1="${top}" y2="${bot}" stroke="var(--line)"/><line x1="${px0}" x2="${px0+Rr}" y1="${yc}" y2="${yc}" stroke="var(--line)"/>`;
+  g+=`<path d="${lobe(1)}" fill="none" stroke="var(--mute)" stroke-dasharray="4 3"/><path d="${lobe(p.lm)}" fill="${lc}" fill-opacity=".25" stroke="${lc}" stroke-width="2"/>`;
+  const tn=Math.asin(Math.min(1,p.na));g+=[-1,1].map(q=>`<line x1="${px0}" y1="${yc}" x2="${px0+Rr*Math.cos(tn)}" y2="${yc-q*Rr*Math.sin(tn)}" stroke="var(--s2)" stroke-dasharray="5 4"/>`).join('');
+  g+=[-1,1].map(q=>`<line x1="${px0}" y1="${yc}" x2="${px0+Rr*.5*Math.cos(th)}" y2="${yc-q*Rr*.5*Math.sin(th)}" stroke="var(--ink)" stroke-width="1.2"/><circle cx="${px0+Rr*.5*Math.cos(th)}" cy="${yc-q*Rr*.5*Math.sin(th)}" r="3" fill="var(--ink)"/>`).join('');
+  g+=T_(Math.max(px0,W*(nar?.55:.45)),24,nar?'방사 패턴':'방사 패턴 (중앙 LED)')+T_(px0+Rr*.5*Math.cos(th)+8,yc-Rr*.5*Math.sin(th)-6,`세기 50% · ${(p.vang/2).toFixed(0)}°`)+T_(W-16,bot+16,'점선: 램버시안(120°), 주황: 광섬유 NA',`end`);
+  g+=T_(x0,24,nar?`LED □${p.ledD} µm · ${p.lc} nm`:`microLED □${p.ledD} µm × ${N}${p.lay==='2D'?'×'+N:''} · ${p.lc} nm (FWHM ${p.fw} nm)`)+T_(x0,H-14,`지향각 ${p.vang}° · m = ${p.lm.toFixed(2)}`);
+  $(id).innerHTML=g;return}
+ const bx=(xa+xb)/2;g+=`<path d="M${bx-10} ${top+6} L${bx-2} ${bot-6} M${bx+2} ${top+6} L${bx+10} ${bot-6}" stroke="var(--mute)" stroke-width="1.5" fill="none"/>`+T_(bx,top-8,`L ${p.L} m`,'middle');
+ const xo=xb+(nar?18:28),zS=stage===3?p.pdZ:2*p.fP,avail=W-16-xo-(stage===3?12:8);
+ const sy2=(jo.length-1)*Math.max(p.fP,stage===3?p.pdP:0)+Math.max(p.clad,stage===3?p.pdA:0,D95*(stage===3?1:0))+2*Math.abs(stage===3?p.pdMis:0)+10;
+ let k2=bH/sy2;if(zS*k2>avail)k2=avail/Math.max(zS,1e-6);
+ const Y2=y=>yc+y*k2,xz=xo+zS*k2,t95=Math.tan(ff.t95*Math.PI/180);
+ for(const ix of jo){const c=Y2(fy(ix)),cc=ix===ci;g+=`<rect x="${xb}" y="${c-p.clad/2*k2}" width="${xo-xb}" height="${p.clad*k2}" fill="var(--panel)" stroke="${cc?'var(--s2)':'var(--mute)'}" stroke-width="${cc?1.6:.8}"/><rect x="${xb}" y="${c-p.core/2*k2}" width="${xo-xb}" height="${p.core*k2}" fill="var(--core)" fill-opacity=".6"/>`}
+ if(ff.n){const h0=p.core/2*k2,h1=(p.core/2+zS*t95)*k2;g+=`<polygon points="${xo},${yc-h0} ${xz},${yc-h1} ${xz},${yc+h1} ${xo},${yc+h0}" fill="${lc}" fill-opacity=".35"/>`}
+ if(stage===3){for(const ix of jo){const c=Y2((ix-cx)*p.pdP-(ci-cx)*p.fP+p.pdMis),h=p.pdA/2*k2,cc=ix===ci;g+=`<rect x="${xz}" y="${c-h}" width="8" height="${2*h}" fill="var(--pd)"${cc?' stroke="var(--s2)" stroke-width="2"':''}/>`}
+  g+=T_(xb,24,nar?'출력 끝 + PD (확대)':'광섬유 끝 + PD 어레이 (확대)')+T_(W-16,H-28,`PD □${p.pdA} µm · 피치 ${p.pdP} µm`,'end')+T_(W-16,H-10,`거리 ${p.pdZ} µm · 빛 Ø${D95.toFixed(0)} µm (95%)`,'end')}
+ else{g+=`<line x1="${xz}" x2="${xz}" y1="${top}" y2="${bot}" stroke="var(--mute)" stroke-dasharray="4 3"/>`+T_(xb,24,nar?'출력 끝 (확대)':'광섬유 출력 끝 (확대)')+T_(W-16,H-28,`출력 95% 반각 ${ff.t95.toFixed(1)}°`,'end')+T_(W-16,H-10,`점선: ${zS} µm 지점`,'end')}
+ g+=T_(x0,24,nar?`LED □${p.ledD} · ${p.vang}°`:`LED □${p.ledD} µm · 지향각 ${p.vang}°`).replace('x="16" y="24"',`x="${x0}" y="24"`);
+ g+=T_(x0,H-28,`간격 ${p.gap} µm (${p.ngN>1?'젤':'공기'}) · NA ${p.na}`)+T_(x0,H-10,nar?`코어 ${p.core}/외경 ${p.clad}`:`코어 ${p.core} / 외경 ${p.clad} µm · 피치 ${p.fP} µm`);
+ $(id).innerHTML=g;
 }
-function axes(W,H,m,xt,yt,X,Y,xl){let g='';for(const t of yt)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(t)+4}" text-anchor="end">${t}</text>`;for(const t of xt)g+=`<text x="${X(t)}" y="${H-m.b+18}" text-anchor="middle">${t}</text>`;return g+`<text x="${W-m.r}" y="${H-4}" text-anchor="end">${xl}</text>`}
-function ticks(a,b,n){const st=[1,2,5,10,20,25,50,100].find(s=>(b-a)/s<=n)||100,o=[];for(let t=Math.ceil(a/st)*st;t<=b+1e-9;t+=st)o.push(+t.toFixed(3));return o}
+function drawTop(){
+ const s=$('g2t');if(!last)return;const {p,sim}=last,[W,H]=W_(s),[ox,oy]=offs(p);
+ const sx=(sim.nx-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+20,sy=(sim.ny-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(oy)+20;
+ const k=Math.min((W-20)/sx,(H-40)/sy),X=x=>W/2+x*k,Y=y=>(H-28)/2+y*k;let g='';
+ for(const c of sim.chans){const fx=(c.ix-sim.cx)*p.fP,fy=(c.iy-sim.cy)*p.fP;g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.clad/2*k}" fill="none" stroke="var(--mute)" stroke-width="1.2"/><circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.core/2*k}" fill="var(--core)" fill-opacity=".55"/>`;if(c.c)g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.clad/2*k+4}" fill="none" stroke="var(--s2)" stroke-width="2"/>`}
+ for(const c of sim.chans){const h=Math.max(1.2,p.ledD/2*k),lx=(c.ix-sim.cx)*p.ledP+ox,ly=(c.iy-sim.cy)*p.ledP+oy;g+=`<rect x="${X(lx)-h}" y="${Y(ly)-h}" width="${2*h}" height="${2*h}" fill="var(--s1)" fill-opacity=".85"/>`}
+ g+=`<line x1="12" x2="${12+p.fP*k}" y1="${H-12}" y2="${H-12}" stroke="var(--ink)" stroke-width="2"/>`+T_(18+p.fP*k,H-8,p.fP+' µm');s.innerHTML=g;
+}
+function drawPdTop(){
+ const s=$('g3t');if(!last)return;const {p,sim,D95}=last,[W,H]=W_(s),lc=lcol(p.lc);
+ const sx=(sim.nx-1)*Math.max(p.fP,p.pdP)+Math.max(p.clad,p.pdA,D95)+2*Math.abs(p.pdMis)+20,sy=(sim.ny-1)*Math.max(p.fP,p.pdP)+Math.max(p.clad,p.pdA,D95)+20;
+ const k=Math.min((W-20)/sx,(H-40)/sy),X=x=>W/2+x*k,Y=y=>(H-28)/2+y*k;let g='';
+ for(const c of sim.chans){const px=(c.ix-sim.cx)*p.pdP+p.pdMis,py=(c.iy-sim.cy)*p.pdP,h=p.pdA/2*k;g+=`<rect x="${X(px)-h}" y="${Y(py)-h}" width="${2*h}" height="${2*h}" fill="var(--pd)" fill-opacity=".8"${c.c?' stroke="var(--s2)" stroke-width="2"':''}/>`}
+ for(const c of sim.chans){const fx=(c.ix-sim.cx)*p.fP,fy=(c.iy-sim.cy)*p.fP;g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${p.core/2*k}" fill="none" stroke="var(--mute)" stroke-dasharray="3 3"/>`}
+ const c=sim.chans.find(c=>c.c),fx=(c.ix-sim.cx)*p.fP,fy=(c.iy-sim.cy)*p.fP;g+=`<circle cx="${X(fx)}" cy="${Y(fy)}" r="${D95/2*k}" fill="${lc}" fill-opacity=".35" stroke="${lc}"/>`;
+ g+=`<line x1="12" x2="${12+p.pdP*k}" y1="${H-12}" y2="${H-12}" stroke="var(--ink)" stroke-width="2"/>`+T_(18+p.pdP*k,H-8,p.pdP+' µm');s.innerHTML=g;
+}
+function axes(W,H,m,xt,yt,X,Y,xl,yf){let g='';for(const t of yt)g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(t)+4}" text-anchor="end">${yf?yf(t):t}</text>`;for(const t of xt)g+=`<text x="${X(t)}" y="${H-m.b+18}" text-anchor="middle">${t}</text>`;return g+`<text x="${W-m.r}" y="${H-4}" text-anchor="end">${xl}</text>`}
+function ticks(a,b,n){const r=(b-a)/n,st=[.01,.02,.05,.1,.2,.25,.5,1,2,5,10,20,25,50,100,200,500].find(s=>s>=r)||1000,o=[];for(let t=Math.ceil(a/st-1e-9)*st;t<=b+1e-9;t+=st)o.push(+t.toFixed(3));return o}
+function hover(s,tip,m,W,fn,lid){s.onpointermove=e=>{const r=s.getBoundingClientRect(),x=e.clientX-r.left;if(x<m.l||x>W-m.r){tip.style.display='none';return}const o=fn(x);if(!o)return;const ln=$(lid);ln.setAttribute('x1',o[0]);ln.setAttribute('x2',o[0]);ln.setAttribute('visibility','visible');tip.textContent=o[1];tip.style.display='block';tip.style.left=Math.min(W-tip.offsetWidth-4,Math.max(4,o[0]-tip.offsetWidth/2))+'px';tip.style.top='4px'};s.onpointerleave=()=>{tip.style.display='none';const ln=$(lid);if(ln)ln.setAttribute('visibility','hidden')}}
+const pth=(xs,ys,X,Y)=>ys.map((v,i)=>(i?'L':'M')+X(xs[i]).toFixed(1)+' '+Y(v).toFixed(1)).join('');
+function drawWave(){
+ const s=$('g2w');if(!last)return;const {pl}=last,[W,H]=W_(s),m={l:44,r:12,t:12,b:34},N=pl.N,T=pl.T0;
+ const ts=[],xi=[],yo=[];for(let i=0;i<2*N;i++){ts.push(i*T/N);xi.push(pl.x[i%N]);yo.push(pl.y[i%N])}
+ const X=t=>m.l+t/(2*T)*(W-m.l-m.r),Y=v=>H-m.b-v*(H-m.t-m.b);
+ let g=axes(W,H,m,ticks(0,2*T,W<520?3:6),[0,.5,1],X,Y,'시간 (ns)',v=>v*100+'%');
+ g+=`<path d="${pth(ts,xi,X,Y)}" fill="none" stroke="var(--s1)" stroke-width="2"/><path d="${pth(ts,yo,X,Y)}" fill="none" stroke="var(--s2)" stroke-width="2"/><line id="l2w" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
+ s.innerHTML=g;hover(s,$('t2w'),m,W,x=>{const i=Math.round((x-m.l)/(W-m.l-m.r)*(2*N-1));if(i<0||i>=2*N)return null;return[X(ts[i]),`${ts[i].toFixed(3)} ns · 입력 ${(xi[i]*100).toFixed(0)}% · 출력 ${(yo[i]*100).toFixed(0)}%`]},'l2w');
+}
 function drawSp(){
- const s=$('sp');if(!last)return;const {sp,tot,sim,C}=last,W=s.clientWidth,H=s.clientHeight,m={l:44,r:12,t:12,b:34};
- const sc=norm?Math.max(...sp.S0)/Math.max(...sp.S1):tot/sp.Tw,out=sp.S1.map(v=>v*sc),ym=norm?1:1;
- const X=l=>m.l+(l-sp.L[0])/(sp.L.at(-1)-sp.L[0])*(W-m.l-m.r),Y=v=>H-m.b-v/ym*(H-m.t-m.b);
- const pth=a=>a.map((v,i)=>(i?'L':'M')+X(sp.L[i]).toFixed(1)+' '+Y(v).toFixed(1)).join('');
- let g=axes(W,H,m,ticks(sp.L[0],sp.L.at(-1),W<520?3:6),[0,.5,1],X,Y,'파장 (nm)').replace(/>0\.5</,'>50%<').replace(/>1</,'>100%<');
- const pk=Math.max(...out),pi=out.indexOf(pk);
- g+=`<path d="${pth(sp.S0)}" fill="none" stroke="var(--s1)" stroke-width="2"/><path d="${pth(out)}" fill="none" stroke="var(--s2)" stroke-width="2"/><text x="${X(sp.L[pi])+8}" y="${Y(pk)-6}">${norm?'출력 (정규화)':'출력 최대 '+(pk*100).toFixed(pk>=.1?0:2)+'%'}</text>`;
- g+=`<line id="spX" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
- s.innerHTML=g;hover(s,$('spTip'),m,W,x=>{const i=Math.round((x-m.l)/(W-m.l-m.r)*(sp.L.length-1));if(i<0||i>=sp.L.length)return null;return[X(sp.L[i]),`${sp.L[i].toFixed(1)} nm · 입력 ${(sp.S0[i]*100).toFixed(1)}% · 출력 ${norm?'(정규화) ':''}${(out[i]*100).toFixed(norm?1:3)}%`]},'spX');
+ const s=$('g2s');if(!last)return;const {sp,out}=last,[W,H]=W_(s),m={l:48,r:12,t:12,b:34};
+ const sc=norm?Math.max(...sp.S0)/Math.max(...sp.S1):out/sp.Tw,o=sp.S1.map(v=>v*sc),pk=Math.max(...o),pi=o.indexOf(pk);
+ const X=l=>m.l+(l-sp.L[0])/(sp.L.at(-1)-sp.L[0])*(W-m.l-m.r),Y=v=>H-m.b-v*(H-m.t-m.b);
+ let g=axes(W,H,m,ticks(sp.L[0],sp.L.at(-1),W<520?3:6),[0,.5,1],X,Y,'파장 (nm)',v=>v*100+'%');
+ g+=`<path d="${pth(sp.L,sp.S0,X,Y)}" fill="none" stroke="var(--s1)" stroke-width="2"/><path d="${pth(sp.L,o,X,Y)}" fill="none" stroke="var(--s2)" stroke-width="2"/>`+T_(X(sp.L[pi])+8,Y(pk)-6,norm?'출력 (정규화)':'출력 최대 '+(pk*100).toFixed(pk>=.1?0:2)+'%')+`<line id="l2s" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
+ s.innerHTML=g;hover(s,$('t2s'),m,W,x=>{const i=Math.round((x-m.l)/(W-m.l-m.r)*(sp.L.length-1));if(i<0||i>=sp.L.length)return null;return[X(sp.L[i]),`${sp.L[i].toFixed(1)} nm · 입력 ${(sp.S0[i]*100).toFixed(1)}% · 출력 ${(o[i]*100).toFixed(norm?1:3)}%`]},'l2s');
 }
 function drawFf(){
- const s=$('ff');if(!last)return;const {ff}=last,W=s.clientWidth,H=s.clientHeight,m={l:36,r:12,t:12,b:34};
- const tm=Math.ceil(ff.thNA/5)*5+5,X=t=>m.l+(t+tm)/(2*tm)*(W-m.l-m.r),Y=v=>H-m.b-v*(H-m.t-m.b);
+ const s=$('g2f');if(!last)return;const {ff}=last,[W,H]=W_(s),m={l:36,r:12,t:12,b:34},tm=Math.ceil(ff.thNA/5)*5+5;
+ const X=t=>m.l+(t+tm)/(2*tm)*(W-m.l-m.r),Y=v=>H-m.b-v*(H-m.t-m.b);
  let g=axes(W,H,m,ticks(-tm,tm,W<520?4:8),[0,.5,1],X,Y,'각도 (°)');
- g+=`<line x1="${X(-ff.thNA)}" x2="${X(-ff.thNA)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="5 4"/><line x1="${X(ff.thNA)}" x2="${X(ff.thNA)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="5 4"/>`;
- if(ff.n){const pts=[];for(let b=ff.I.length-1;b>=0;b--)pts.push([-ff.th[b],ff.I[b]]);for(let b=0;b<ff.I.length;b++)pts.push([ff.th[b],ff.I[b]]);
-  const d=pts.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('');
-  g+=`<path d="${d} L${X(pts.at(-1)[0])} ${Y(0)} L${X(pts[0][0])} ${Y(0)}Z" fill="var(--s2)" fill-opacity=".14"/><path d="${d}" fill="none" stroke="var(--s2)" stroke-width="2"/>`;
-  g+=`<line x1="${X(-ff.fwhm/2)}" x2="${X(ff.fwhm/2)}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="var(--ink)" stroke-width="1.5"/><text x="${X(ff.fwhm/2)+6}" y="${Y(.5)-6}">FWHM ${ff.fwhm.toFixed(1)}°</text>`;
-  s.innerHTML=g+`<line id="ffX" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
-  hover(s,$('ffTip'),m,W,x=>{const t=(x-m.l)/(W-m.l-m.r)*2*tm-tm,a=Math.abs(t);let b=ff.th.findIndex(v=>v>=a);if(b<0)return[X(t),`${t.toFixed(1)}° · NA 밖 (세기 0)`];return[X(t),`${t.toFixed(1)}° · 세기 ${ff.I[b].toFixed(2)}`]},'ffX');
- }else s.innerHTML=g+`<text x="${W/2}" y="${H/2}" text-anchor="middle">결합된 빛이 없습니다</text>`;
+ g+=[-1,1].map(q=>`<line x1="${X(q*ff.thNA)}" x2="${X(q*ff.thNA)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="5 4"/>`).join('');
+ if(!ff.n){s.innerHTML=g+T_(W/2,H/2,'결합된 빛이 없습니다','middle');return}
+ const pts=[];for(let b=ff.I.length-1;b>=0;b--)pts.push([-ff.th[b],ff.I[b]]);for(let b=0;b<ff.I.length;b++)pts.push([ff.th[b],ff.I[b]]);
+ const d=pts.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('');
+ g+=`<path d="${d} L${X(pts.at(-1)[0])} ${Y(0)} L${X(pts[0][0])} ${Y(0)}Z" fill="var(--s2)" fill-opacity=".14"/><path d="${d}" fill="none" stroke="var(--s2)" stroke-width="2"/><line x1="${X(-ff.fwhm/2)}" x2="${X(ff.fwhm/2)}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="var(--ink)" stroke-width="1.5"/>`+T_(X(0),Y(.5)+18,`FWHM ${ff.fwhm.toFixed(1)}°`,'middle')+`<line id="l2f" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
+ s.innerHTML=g;hover(s,$('t2f'),m,W,x=>{const t=(x-m.l)/(W-m.l-m.r)*2*tm-tm,b=ff.th.findIndex(v=>v>=Math.abs(t));return[X(t),b<0?`${t.toFixed(1)}° · NA 밖 (0)`:`${t.toFixed(1)}° · 세기 ${ff.I[b].toFixed(2)}`]},'l2f');
 }
-function hover(s,tip,m,W,fn,lid){s.onpointermove=e=>{const r=s.getBoundingClientRect(),x=e.clientX-r.left;if(x<m.l||x>W-m.r){tip.style.display='none';return}const o=fn(x);if(!o)return;const ln=$(lid);ln.setAttribute('x1',o[0]);ln.setAttribute('x2',o[0]);ln.setAttribute('visibility','visible');tip.textContent=o[1];tip.style.display='block';tip.style.left=Math.min(W-tip.offsetWidth-4,Math.max(4,o[0]-tip.offsetWidth/2))+'px';tip.style.top='4px'};s.onpointerleave=()=>{tip.style.display='none';const ln=$(lid);if(ln)ln.setAttribute('visibility','hidden')}}
-function lcol(l){let r=0,g=0,b=0;if(l<440){r=(440-l)/60;b=1}else if(l<490){g=(l-440)/50;b=1}else if(l<510){g=1;b=(510-l)/20}else{r=(l-510)/70;g=1}return`rgb(${Math.round(255*Math.min(1,Math.max(0,r)))},${Math.round(255*g)},${Math.round(255*b)})`}
-function drawSchem(){
- const s=$('sc');if(!last)return;const {p,ff,sim}=last,W=s.clientWidth,H=s.clientHeight,narrow=W<560;
- const lc=lcol(p.lc);$('lgLed').style.background=lc;
- const top=44,bot=H-50,bH=bot-top,yc=top+bH/2,xa=W*(narrow?.5:.47),xb=xa+(narrow?40:64),x0=16,xL=x0+16;
- const two=p.lay==='2D',N=p.nCh,cx=(N-1)/2,ci=Math.floor(cx),[ox,oy]=offs(p),js=[];
- for(let j=-2;j<=2;j++){const ix=ci+j;if(ix>=0&&ix<N)js.push(ix)}
- const sy=(js.length-1)*Math.max(p.fP,p.ledP)+Math.max(p.clad,p.ledD)+2*Math.abs(ox)+10;
- let k=bH/sy;if(p.gap*k>xa-60-xL)k=(xa-60-xL)/Math.max(p.gap,1e-6);
- const Y=y=>yc+y*k,xF=xL+p.gap*k,fy=ix=>(ix-cx)*p.fP-(ci-cx)*p.fP,ly=ix=>(ix-cx)*p.ledP+ox-(ci-cx)*p.fP;
- let g='';
- if(p.ngN>1)g+=`<rect x="${xL}" y="${top}" width="${xF-xL}" height="${bH}" fill="var(--s1)" fill-opacity=".08"/>`;
- g+=`<rect x="${x0}" y="${top}" width="${xL-x0-2}" height="${bH}" rx="3" fill="var(--panel)" stroke="var(--line)"/>`;
- const yl=ly(ci),ta=Math.asin(Math.min(1,p.na/p.ngN)),th=p.vang/2*Math.PI/180,reach=Math.max(xF-xL,46),lim=bH/2-4;
- const fan=(a,op)=>{const dx=Math.min(reach,lim/Math.max(Math.tan(a),1e-6)),dy=Math.min(lim,dx*Math.tan(a));return`<polygon points="${xL},${Y(yl)} ${xL+dx},${Y(yl)-dy} ${xL+dx},${Y(yl)+dy}" fill="${lc}" fill-opacity="${op}"/>`};
- g+=fan(80*Math.PI/180,.07)+fan(th,.22);
- {const r=Math.min(reach,40);g+=`<line x1="${xL}" y1="${Y(yl)}" x2="${xL+r*Math.cos(th)}" y2="${Y(yl)-r*Math.sin(th)}" stroke="${lc}" stroke-width="1.2"/><line x1="${xL}" y1="${Y(yl)}" x2="${xL+r*Math.cos(th)}" y2="${Y(yl)+r*Math.sin(th)}" stroke="${lc}" stroke-width="1.2"/>`}
- if(p.gap>0)g+=`<polygon points="${xL},${Y(yl)-p.ledD/2*k} ${xF},${Y(yl)-p.ledD/2*k-p.gap*k*Math.tan(ta)} ${xF},${Y(yl)+p.ledD/2*k+p.gap*k*Math.tan(ta)} ${xL},${Y(yl)+p.ledD/2*k}" fill="var(--s2)" fill-opacity=".55"/>`;
- for(const ix of js){const y=fy(ix),cy0=Y(y),hc=p.clad/2*k,hr=p.core/2*k,c=ix===ci;
-  g+=`<rect x="${xF}" y="${cy0-hc}" width="${xa-xF}" height="${2*hc}" fill="var(--panel)" stroke="${c?'var(--s2)':'var(--mute)'}" stroke-width="${c?1.6:.8}"/><rect x="${xF}" y="${cy0-hr}" width="${xa-xF}" height="${2*hr}" fill="var(--core)" fill-opacity=".6"/>`;}
- for(const ix of js){const h=Math.max(1.5,p.ledD/2*k);g+=`<rect x="${xL-4}" y="${Y(ly(ix))-h}" width="5" height="${2*h}" rx="1" fill="${lc}"/>`}
- const bx=(xa+xb)/2;g+=`<path d="M${bx-10} ${top+6} L${bx-2} ${bot-6} M${bx+2} ${top+6} L${bx+10} ${bot-6}" stroke="var(--mute)" stroke-width="1.5" fill="none"/>`;
- g+=`<text x="${bx}" y="${top-8}" text-anchor="middle">L ${p.L} m</text>`;
- const xo=xb+(narrow?24:40),D=p.core+2*p.zOut*Math.tan(ff.t95*Math.PI/180),avail=W-16-xo-8;
- let k2=bH/(Math.max(D,p.clad)*1.15);if(p.zOut*k2>avail)k2=avail/Math.max(p.zOut,1e-6);
- const hc2=p.clad/2*k2,hr2=p.core/2*k2,xz=xo+p.zOut*k2;
- g+=`<rect x="${xb}" y="${yc-hc2}" width="${xo-xb}" height="${2*hc2}" fill="var(--panel)" stroke="var(--s2)" stroke-width="1.6"/><rect x="${xb}" y="${yc-hr2}" width="${xo-xb}" height="${2*hr2}" fill="var(--core)" fill-opacity=".6"/>`;
- if(ff.n){g+=`<polygon points="${xo},${yc-hr2} ${xz},${yc-D/2*k2} ${xz},${yc+D/2*k2} ${xo},${yc+hr2}" fill="${lc}" fill-opacity=".3"/>`;
-  g+=`<line x1="${xz}" x2="${xz}" y1="${top}" y2="${bot}" stroke="var(--mute)" stroke-dasharray="4 3"/><line x1="${xz+6}" x2="${xz+6}" y1="${yc-D/2*k2}" y2="${yc+D/2*k2}" stroke="var(--ink)" stroke-width="1.2"/>`;}
- const T=(x,y,t,a)=>`<text x="${x}" y="${y}"${a?` text-anchor="${a}"`:''}>${t}</text>`;
- g+=T(x0,24,narrow?`LED □${p.ledD} · 피치 ${p.ledP} µm`:`microLED □${p.ledD} µm · 지향각 ${p.vang}° · 피치 ${p.ledP} µm · ${p.lc} nm`);
- g+=T(xb,24,narrow?'출력 끝 (확대)':'출력 끝 (확대, 중앙 채널)');
- g+=T(x0,H-28,`간격 ${p.gap} µm (${p.ngN>1?'젤':'공기'}) · NA ${p.na}`);
- g+=T(x0,H-10,narrow?`코어 ${p.core}/외경 ${p.clad} µm`:`코어 ${p.core} / 외경 ${p.clad} µm · 광섬유 피치 ${p.fP} µm`);
- if(ff.n){g+=T(W-16,H-28,`95% 반각 ${ff.t95.toFixed(1)}°`,'end');g+=T(W-16,H-10,`z ${p.zOut} µm → Ø ${D.toFixed(0)} µm`,'end')}
- s.innerHTML=g;
- const [ox2,oy2]=offs(p),notes=[];
- if(N>js.length)notes.push(`${N}${two?'×'+N:''}채널 중 가운데 ${js.length}개만 그렸습니다.`);
- if(p.mis>0)notes.push(p.dir==='y'?`y 방향 어긋남 ${oy2.toFixed(1)} µm는 그림 평면에 수직이라 보이지 않습니다.`:`LED 어레이가 ${ox2.toFixed(1)} µm 어긋나 있습니다${p.dir==='d'?' (대각선: y 성분은 그림에 안 보임)':''}.`);
- notes.push('입력부와 출력부는 각각 가로·세로 같은 배율로 그려 각도가 실제와 같고, 두 부분의 배율은 서로 다릅니다.');
- $('scN').textContent=notes.join(' ');
-}
-function drawAll(){drawSchem();drawTop();drawSp();drawFf()}
-let tm=0;const sched=()=>{clearTimeout(tm);tm=setTimeout(compute,60)};
+function notes(){if(!last)return;const {p,sim}=last,N=p.nCh,two=p.lay==='2D',[ox,oy]=offs(p),sh=Math.min(N,5);
+ const a=N>sh?`${N}${two?'×'+N:''}개 중 가운데 ${sh}개만 그렸습니다. `:'';
+ $('n1').textContent=a+'왼쪽 어레이 그림은 가로·세로 같은 배율이라 각도가 실제와 같습니다. 오른쪽은 중앙 LED의 방향별 세기(선이 멀수록 셈)입니다.';
+ $('n2').textContent=a+(p.mis>0?(p.dir==='y'?`y 어긋남 ${oy.toFixed(1)} µm는 그림 평면에 수직이라 안 보입니다. `:`LED가 ${ox.toFixed(1)} µm 어긋나 있습니다. `):'')+'입력부와 출력부는 각각 같은 배율(각도 보존)이고 두 부분 배율은 다릅니다.';
+ $('n3').textContent=a+'오른쪽 확대 부분은 중앙과 양옆 채널만, 광섬유 끝에서 PD까지 같은 배율로 그렸습니다. 빛 원뿔은 중앙 광섬유의 95% 반각입니다.';}
+function drawAll(){drawScheme('g1',1);drawScheme('g2',2);drawScheme('g3',3);drawTop();drawPdTop();drawWave();drawSp();drawFf();notes()}
+let tm=0;const sched=()=>{clearTimeout(tm);tm=setTimeout(compute,80)};
 $('f').addEventListener('input',sched);$('f').addEventListener('change',sched);$('f').addEventListener('submit',e=>e.preventDefault());
 document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{setVals(Object.assign({},BASE,PRE[b.dataset.pre]));compute()});
 $('reset').onclick=()=>{setVals(BASE);compute()};
 $('norm').onclick=()=>{norm=!norm;$('norm').setAttribute('aria-pressed',norm);drawSp()};
-$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,tot}=last;const t=`LED □${p.ledD}µm(지향각 ${p.vang}°, m=${p.lm.toFixed(2)})/피치${p.ledP}µm, ${p.lc}nm FWHM ${p.fw}nm | 광섬유 코어${p.core}/외경${p.clad}µm NA${p.na} 피치${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}% | 길이 ${p.L}m\n결합 ${pct(C.own)}, 출력 ${pct(tot)}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 95% 반각 ${ff.t95.toFixed(1)}°, 출력 스펙트럼 ${sp.cen.toFixed(1)}nm / ${sp.fw.toFixed(1)}nm`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
-const ro=new ResizeObserver(drawAll);['scF','tvF','spF','ffF'].forEach(i=>ro.observe($(i)));
+$('copy').onclick=async()=>{if(!last)return;const {p,C,ff,sp,pl,pd,qe,xt,out}=last;const t=`[LED] □${p.ledD}µm, 피치 ${p.ledP}µm, ${p.lc}nm/FWHM ${p.fw}nm, 지향각 ${p.vang}°\n[광섬유] 코어 ${p.core}/외경 ${p.clad}µm, NA ${p.na}, ${p.prof}, 피치 ${p.fP}µm, 간격 ${p.gap}µm, 어긋남 ${p.mis}%, ${p.L}m, ${p.a450}dB/km\n[펄스] ${p.freq}GHz, 듀티 ${p.duty}%, tr ${p.tr}ps, tf ${p.tf}ps\n[PD] □${p.pdA}µm, 피치 ${p.pdP}µm, 거리 ${p.pdZ}µm, QE ${p.qe}%\n결합 ${pct(C.own)}, 광섬유 출력 ${pct(out)}, PD 도달 ${pct(pd)}, 전기 ${pct(pd*qe)}, 크로스토크 ${pd>0?dB(xt/pd):'-'}, 퍼짐 FWHM ${ff.fwhm.toFixed(1)}°, 대역폭 약 ${isFinite(pl.bw)?pl.bw.toFixed(2):'>100'} GHz`;try{await navigator.clipboard.writeText(t);$('copied').textContent='복사됨'}catch(e){$('copied').textContent='복사할 수 없습니다'}};
+const ro=new ResizeObserver(()=>drawAll());['f1','f2','f3','f2t','f3t','f2w','f2s','f2f'].forEach(i=>ro.observe($(i)));
 load();compute();
 }
 </script>
