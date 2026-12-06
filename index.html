@@ -333,7 +333,7 @@ function chipInfo(id){const [fs,,lab,unit,,,,def,,ref,ex]=FD[id],v=BASE[id],sel=
  const mine=id in UDEF&&String(UDEF[id])!==String(def);
  return{txt:(mine?'내 ':'')+txt,t:mine?`내가 정한 기본값 ${vl}`:`예시 기본값 ${vl}`,tip:(mine?`직접 저장한 기본값입니다. 원래 예시값: ${def}${unit?' '+unit:''}. `:ref+' ')+`옆의 "저장"을 누르면 지금 입력한 값이 이 항목의 기본값이 됩니다(이 브라우저에 저장).`}}
 function refreshChip(id){const b=document.querySelector(`.dft[data-for="${id}"]`);if(!b)return;const c=chipInfo(id);b.textContent=c.txt;b.dataset.t=c.t;b.dataset.tip=c.tip;b.classList.toggle('mine',c.t.startsWith('내가'))}
-const KEY={na:'크로스토크와 전달 광량(y/x)을 가장 크게 좌우합니다. 결합 효율 ≈ NA²(램버시안), 옆 광섬유·옆 PD로 빛이 닿는 각도 범위도 NA가 정합니다.',fw:'색 편차에 의한 도달 시간 차(색분산 퍼짐)를 직접 결정합니다. 퍼짐 ∝ FWHM × 광섬유 길이.'};
+const KEY={pdZ:'출력 쪽 크로스토크를 정하는 핵심 변수입니다. 광섬유 끝에서 나온 빛은 NA 각도로 퍼지므로, 거리가 멀수록 옆 PD에 닿습니다(옆 PD 가장자리까지 닿는 거리 ≈ (PD 피치 − PD 한 변/2 − 코어 반지름) / tan θ).',vang:'빛 에너지 전달 크기(y/x)에 크게 영향을 줍니다. 지향각이 좁을수록 빛이 광섬유 NA 안으로 많이 들어갑니다(120° → 약 4.8%, 30° → 약 41%, NA 0.22 기준).',na:'크로스토크와 전달 광량(y/x)을 가장 크게 좌우합니다. 결합 효율 ≈ NA²(램버시안), 옆 광섬유·옆 PD로 빛이 닿는 각도 범위도 NA가 정합니다.',fw:'색 편차에 의한 도달 시간 차(색분산 퍼짐)를 직접 결정합니다. 퍼짐 ∝ FWHM × 광섬유 길이.'};
 function build(){for(const f of FIELDS){const [fs,id,lab,unit,mn,mx,st,def,tip,ref,ex]=f,box=$(fs);
  if(typeof ex==='string'&&ex.startsWith('sub:'))box.insertAdjacentHTML('beforeend',`<div class="sub">${esc(ex.slice(4))}</div>`);
  const L=`<label for="${id}">${KEY[id]?'<span class="star" aria-hidden="true">★</span>':''}<span class="tl" data-tip="${esc(tip)}" data-t="${esc(lab)}">${esc(lab)}</span>${unit?` <span class="unit">${esc(unit)}</span>`:''}</label>`;
@@ -342,7 +342,8 @@ function build(){for(const f of FIELDS){const [fs,id,lab,unit,mn,mx,st,def,tip,r
  else if(Array.isArray(ex))box.insertAdjacentHTML('beforeend',`<div class="row">${L}<select id="${id}">${ex.map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join('')}</select>${D}</div>`);
  else box.insertAdjacentHTML('beforeend',`<div class="row${KEY[id]?' key':''}">${L}<input id="${id}" type="number" min="${mn}" max="${mx}" step="${st}">${D}${KEY[id]?`<div class="keynote"><b>핵심 변수</b> · ${esc(KEY[id])}</div>`:''}</div>`);
  if(id==='vang')box.insertAdjacentHTML('beforeend','<div class="unit" id="mInfo"></div>');
- if(id==='qe')box.insertAdjacentHTML('beforeend','<div class="unit" id="rInfo"></div>');}}
+ if(id==='qe')box.insertAdjacentHTML('beforeend','<div class="unit" id="rInfo"></div>');
+ if(id==='pdZ')box.insertAdjacentHTML('beforeend','<div class="unit" id="zInfo"></div>');}}
 build();
 const mOf=v=>Math.log(.5)/Math.log(Math.cos(v/2*Math.PI/180));
 function setVals(o){for(const k of IDS)$(k).value=o[k]}
@@ -384,8 +385,8 @@ function Gpd(dx,dy,p,T){
  const z=p.pdZ,h=p.pdA/2,rc=p.core/2,tm=T.um/Math.sqrt(Math.max(1e-9,1-T.um*T.um)),d=Math.hypot(Math.max(Math.abs(dx)-h,0),Math.max(Math.abs(dy)-h,0))-rc;
  if(d>z*tm+1e-9)return 0;
  if(z<1){let s=0,c=0;const N=60;for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=((i+.5)/N*2-1)*rc,y=((j+.5)/N*2-1)*rc;if(x*x+y*y>rc*rc)continue;c++;if(Math.abs(x-dx)<=h&&Math.abs(y-dy)<=h)s++}return s/c}
- const src=[],Nr=8,Nt=24;for(let ir=0;ir<Nr;ir++){const r=(ir+.5)/Nr*rc,w=(2*(ir+.5)/(Nr*Nr))/Nt;for(let it=0;it<Nt;it++){const a=(it+.5)/Nt*2*Math.PI;src.push([r*Math.cos(a),r*Math.sin(a),w])}}
- const nc=Math.min(48,Math.max(16,Math.ceil(p.pdA/Math.max(.5,z*tm*.4)))),cell=p.pdA/nc,ar=cell*cell,dw=p.na*p.na/BINS;let s=0;
+ const src=[],Nr=24,Nt=48;for(let ir=0;ir<Nr;ir++){const r=(ir+.5)/Nr*rc,w=(2*(ir+.5)/(Nr*Nr))/Nt;for(let it=0;it<Nt;it++){const a=(it+.5)/Nt*2*Math.PI;src.push([r*Math.cos(a),r*Math.sin(a),w])}}
+ const nc=Math.min(64,Math.max(32,Math.ceil(p.pdA/Math.max(.5,z*tm*.4)))),cell=p.pdA/nc,ar=cell*cell,dw=p.na*p.na/BINS;let s=0;
  for(const [sx,sy,w] of src)for(let a=0;a<nc;a++){const cx=dx-h+(a+.5)*cell-sx;for(let b=0;b<nc;b++){const cy=dy-h+(b+.5)*cell-sy,rho2=cx*cx+cy*cy,r2=rho2+z*z,bi=Math.floor(rho2/r2/dw);if(bi>=BINS)continue;s+=w*T.I[bi]*(z/Math.sqrt(r2))/r2*ar}}
  return s;
 }
@@ -460,6 +461,7 @@ function compute(){
  const [ox,oy]=offs(p);$('misV').textContent=p.mis+'% · '+Math.hypot(ox,oy).toFixed(1)+' µm';
  document.querySelectorAll('.dft').forEach(b=>{const k=b.dataset.for;b.classList.toggle('on',String($(k).value)===String(BASE[k]))});
  $('mInfo').textContent=`→ 방사 패턴 cos^m θ, m = ${p.lm.toFixed(2)} (지향각에서 자동 계산${Math.abs(p.lm-1)<.05?', 램버시안':''})`;
+ {const tm=Math.tan(ff.tmax*Math.PI/180),gap2=p.pdP-p.pdA/2-Math.abs(p.pdMis)-p.core/2,zc=tm>0?gap2/tm:Infinity;$('zInfo').innerHTML=gap2<=0?'→ 이 조건에서는 거리와 상관없이 빛이 옆 PD에 닿습니다(PD 간격이 코어보다 좁음).':`→ 지금 조건에서 빛이 옆 PD에 닿기 시작하는 거리: 약 <b>${zc.toFixed(0)} µm</b> (출력 최대 각 ${ff.tmax.toFixed(1)}°) · 현재 ${p.pdZ} µm ${p.pdZ<zc?'<span style="color:var(--ok)">안쪽</span>':'<span style="color:var(--bad)">넘음</span>'}`}
  $('rInfo').textContent=`→ 응답도 R = QE × λ / 1240 = ${Rr.toFixed(3)} A/W (${p.lc} nm)`;
  document.querySelectorAll('.lc').forEach(e=>e.style.background=lcol(p.lc));
  const nm=k=>({'1,0':'오른쪽 1번째','-1,0':'왼쪽 1번째','0,1':'아래 1번째','0,-1':'위 1번째','1,1':'대각선 1번째','-1,-1':'대각선 1번째','1,-1':'대각선 1번째','-1,1':'대각선 1번째'}[k]||'위치 '+k);
